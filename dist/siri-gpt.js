@@ -690,7 +690,9 @@ async function dashboard() {
     out+='<article><small>Siri 问答 · 识图 · 撰写</small><h1>连接 ChatGPT</h1>'+
       '<p>登录后使用套餐内的应用额度或可用点数，可能与 Codex 共用。</p>'+
       '<p>匹配的问题、图片、撰写内容和必要的文字上下文会发送给 OpenAI。请保留系统发送确认并关闭请求记录。</p>'+
-      action('login','Continue with ChatGPT',p?hidden(p.key):'','login','target="_blank" rel="noopener"')+
+      // Without a live session the old registration may have been disconnected in ChatGPT
+      // (OpenAI then answers not_authorized), so a fresh login always registers anew.
+      action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+
       '<small>只在 auth.openai.com 登录。登录后会让你把返回地址粘贴回这里。</small></article>';
   }
   if(waiting) {

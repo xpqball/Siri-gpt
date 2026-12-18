@@ -442,3 +442,14 @@ test('panel shows recent questions and answers, newest first, only for the activ
   assert.equal((await p.post('logout',{profile:p.profile})).status,303);
   assert(!p.store.get('Siri-gpt.v1.log'));
 });
+test('after the session is gone, Continue registers anew instead of reusing a disconnected client',async()=>{
+  const p=new Phone();await p.authorize();
+  p.refreshError=true;p.now+=3600000;
+  assert.match(answer(await p.chat()).text,/授权已失效/);
+  const view=(await p.home()).body;
+  assert.match(view,/Continue with ChatGPT/);
+  assert.doesNotMatch(view,/name="profile"/);
+  const fresh=await p.begin('');
+  assert.equal(fresh.get('client_id'),'dynamic_agent_client');
+  assert.equal(fresh.get('agent_name_hint'),'siri-gpt');
+});
