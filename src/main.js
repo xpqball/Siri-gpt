@@ -2,6 +2,7 @@ let result;
 try {
   const match=CHAT.exec(url);
   if(match)result=await conversation(match);
+  else if(method==='POST' && url===HOME+'/reset')result=await resetVault();
   else if(url.startsWith(HOME+'/')) {
     await init();
     result=await control();
@@ -10,6 +11,7 @@ try {
     result=await locked('account',()=>completeReturn(url));
   } else result={};
 } catch(e) {
-  result=CHAT.test(url)?local('',503):e instanceof Busy?busyPage(e.seconds):errorPage(reason(e));
+  result=CHAT.test(url)?local('',503):e instanceof Busy?busyPage(e.seconds)
+    :e instanceof ArgumentProblem?argumentPage(e):e instanceof Sealed?sealedPage(e):errorPage(reason(e));
 }
 $done(result);

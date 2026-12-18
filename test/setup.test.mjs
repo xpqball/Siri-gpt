@@ -92,7 +92,7 @@ test('an independently generated module can authorize, select, chat and revoke u
   assert(!JSON.stringify(p.calls).includes(p.rules[0].argument));
   const count=p.calls.length;
   p.rules=parseRules(b.clip());
-  assert.match((await p.home()).body,/无法解开本地记录/);
+  assert.match((await p.home()).body,/旧授权无法解密/);
   assert.equal(p.calls.length,count);
   p.rules=parseRules(a.clip());
   await p.home();

@@ -32,6 +32,31 @@ function busyPage(seconds) {
     '<a class="button" href="'+HOME+'/">查看最新状态</a></article>',true));
 }
 const errorPage = msg => local(page('<article><h2>未完成操作</h2><p>'+esc(msg)+'</p><a class="button" href="'+HOME+'/">回到本机面板</a></article>'));
+// Shows only the kind of problem and character classes, never the pairing argument.
+function argumentPage(e) {
+  return local(page('<article class="warning"><h2>'+(e.kind==='missing'?'参数缺失':'参数格式异常')+'</h2><p>'+esc(e.message)+'</p>'+
+    '<small>本页只显示参数的长度和字符类型，不显示参数本身。请勿把模块内容发给别人。</small>'+
+    '<a class="button" href="'+HOME+'/">改好后重新检查</a></article>'));
+}
+function sealedPage(e) {
+  return local(page('<article><h2>'+(e.kind==='mismatch'?'旧授权无法解密':'本机记录无法读取')+'</h2><p>'+esc(e.message)+'</p>'+
+    '<a class="button" href="'+HOME+'/">恢复原模块后重新检查</a>'+
+    '<details><summary>清除旧授权，重新登录</summary><small>只清除本机保存的账号、授权和追问记录，不影响证书和模块。旧授权无法从这里远程撤销，请到 ChatGPT 设置的已连接应用中断开旧的 Siri-gpt。</small>'+
+    action('reset','清除旧授权并重新登录','','danger')+'</details></article>'));
+}
+// Works without the vault key, but only clears records that the current argument cannot open.
+async function resetVault() {
+  need(header('origin')===HOME,'只接受从本机设置页提交的操作。');
+  const data=parseForm(req.body);
+  need(data.csrf && data.csrf===csrf(),'页面已过期，请刷新后重试。');
+  return locked('account',async()=>{
+    let sealed=false;
+    try { await init(); } catch(e) { if(!(e instanceof Sealed))throw e; sealed=true; }
+    for(const n of RECORDS)if(!sealed && getRaw(n) && !(await opens(n)))sealed=true;
+    if(sealed){for(const n of [...RECORDS,'check'])erase(n);}
+    return redirect(HOME+'/');
+  });
+}
 function csrf() {
   let v=getRaw('csrf');
   if(!v){v=tok();putRaw('csrf',v);}
