@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WPzqIABLslp2bna0/7FGLknvxT1xnmJtIUBQB5EKSvY='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RVY1rGVhi3QGKznhYp5Tv40AAEaSrFs9CN5l9S9DmeY='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'; object-src 'none'">
 <title>Siri-gpt · 本机生成专用模块</title>
 <style>
 * { box-sizing:border-box }
@@ -62,11 +62,11 @@ code { color:#006859; overflow-wrap:anywhere }
 <li>在 Safari 刷新此页，点 Continue with ChatGPT 授权。</li>
 </ol>
 </section>
-<footer>Siri-gpt 0.2.0 · 独立修改版<br>只在 OpenAI 官方页面登录。</footer>
+<footer>Siri-gpt 0.2.2 · 独立修改版<br>只在 OpenAI 官方页面登录。</footer>
 <script>// Executed in the reader's local Safari tab, never inside an account request.
 (() => {
   'use strict';
-  const template = "#!name=Siri-gpt · ChatGPT 订阅\n#!desc=连接后在 Safari 打开 https://siri-gpt.test/ 授权。授权后可发送文字、照片和撰写内容到 OpenAI。\n#!version=0.2.0\n#!category=AI\n\n[Host]\nsiri-gpt.test = 198.18.79.41\n\n[Rule]\nDOMAIN,siri-gpt.test,DIRECT\n\n[MITM]\nhostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test\n\n[Script]\nSiriGPTUI = type=http-request,pattern=^https:\\/\\/siri-gpt\\.test\\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTReturn = type=http-request,pattern=^http:\\/\\/127\\.0\\.0\\.1:53761\\/auth\\/callback(?:\\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTChat = type=http-request,pattern=^https:\\/\\/prod-yabuli\\.qianwen\\.com\\/v1\\/sessions\\/(?:[\\w-]+\\/)?responses(?:\\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\n";
+  const template = "#!name=Siri-gpt · ChatGPT 订阅\n#!desc=连接后在 Safari 打开 https://siri-gpt.test/ 授权。授权后可发送文字、照片和撰写内容到 OpenAI。\n#!version=0.2.2\n#!category=AI\n\n[Host]\nsiri-gpt.test = 198.18.79.41\n\n[Rule]\nDOMAIN,siri-gpt.test,DIRECT\n\n[MITM]\nhostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test\n\n[Script]\nSiriGPTUI = type=http-request,pattern=^https:\\/\\/siri-gpt\\.test\\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/a6ffff0fab7ab2e0f922c0867463dfde76e3b59e/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTReturn = type=http-request,pattern=^http:\\/\\/127\\.0\\.0\\.1:53761\\/auth\\/callback(?:\\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/a6ffff0fab7ab2e0f922c0867463dfde76e3b59e/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTChat = type=http-request,pattern=^https:\\/\\/prod-yabuli\\.qianwen\\.com\\/v1\\/sessions\\/(?:[\\w-]+\\/)?responses(?:\\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/a6ffff0fab7ab2e0f922c0867463dfde76e3b59e/dist/Siri-gpt.js,argument=__LOCAL_PART__\n";
   const message = document.getElementById('message');
   const copy = document.getElementById('copy');
   const manual = document.getElementById('manual');
