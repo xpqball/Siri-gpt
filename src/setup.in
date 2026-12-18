@@ -1,0 +1,16 @@
+#!name=Siri-gpt Setup · 首次安装
+#!desc=仅提供本机配对页。Safari 打开 https://siri-gpt.test/ 生成专用模块后，请停用这份安装模块。
+#!version=__VERSION__
+#!category=AI
+
+[Host]
+siri-gpt.test = 198.18.79.41
+
+[Rule]
+DOMAIN,siri-gpt.test,DIRECT
+
+[MITM]
+hostname = %APPEND% siri-gpt.test
+
+[Script]
+SiriGPTSetup = type=http-request,pattern=^https:\/\/siri-gpt\.test\/.*$,timeout=20,engine=webview,script-path=__SETUP_URL__,argument=setup

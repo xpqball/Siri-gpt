@@ -1,0 +1,10 @@
+node_modules/
+*.log
+.env*
+*.p12
+*.pem
+*.key
+*.mobileconfig
+*.conf
+*.sgmodule
+!dist/Siri-gpt.sgmodule
