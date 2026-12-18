@@ -15,6 +15,6 @@ DOMAIN,siri-gpt.test,DIRECT
 hostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test
 
 [Script]
-SiriGPTUI = type=http-request,pattern=^https:\/\/siri-gpt\.test\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/79e183715481b842c137cfbd4fd681b1e55102e1/dist/siri-gpt.js,argument={{{配对参数}}}
-SiriGPTReturn = type=http-request,pattern=^http:\/\/127\.0\.0\.1:53761\/auth\/callback(?:\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/79e183715481b842c137cfbd4fd681b1e55102e1/dist/siri-gpt.js,argument={{{配对参数}}}
-SiriGPTChat = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/79e183715481b842c137cfbd4fd681b1e55102e1/dist/siri-gpt.js,argument={{{配对参数}}}
+SiriGPTUI = type=http-request,pattern=^https:\/\/siri-gpt\.test\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/2810245a039c98347a08bede7d2b02dd096e3098/dist/siri-gpt.js,argument={{{配对参数}}}
+SiriGPTReturn = type=http-request,pattern=^http:\/\/127\.0\.0\.1:53761\/auth\/callback(?:\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/2810245a039c98347a08bede7d2b02dd096e3098/dist/siri-gpt.js,argument={{{配对参数}}}
+SiriGPTChat = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/siri-gpt/2810245a039c98347a08bede7d2b02dd096e3098/dist/siri-gpt.js,argument={{{配对参数}}}
