@@ -33,6 +33,16 @@ function sseAnswer(data) {
   need(done && (finalText||joined).trim(),interrupted);
   return {text:(finalText||joined).trim(),served,counts};
 }
+// A readable log for the local panel only: text, never images, newest last.
+const LOG_SIZE=20;
+const clip=(v,n)=>{const a=Array.from(String(v));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};
+async function remember(entry) {
+  try {
+    const rows=(await read('log',[])).filter(r=>r && typeof r.q==='string');
+    rows.push({...entry,q:clip(entry.q,1500),a:clip(entry.a,4000),at:now()});
+    await save('log',rows.slice(-LOG_SIZE));
+  } catch { /* The log is a convenience; it must never block a reply. */ }
+}
 async function pruneHistory() {
   const rows=await read('history',[]);
   const live=rows.filter(h=>h.until>now());
@@ -56,18 +66,19 @@ async function conversation(match) {
   const task=taskFor(body,ua,group);
   if(!task)return {};
   const session={id:match[1]||newSessionId(),resumed:!!match[1]};
-  let p;
+  let p,question='',photo=false;
   try {
-    const {messages:asked,photo}=prepareInput(body,task);
+    const {messages:asked,photo:image}=prepareInput(body,task);
+    question=asked.at(-1).content;photo=!!image;
     await init();
     p=await locked('account',readyProfile);
-    if(photo)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
+    if(image)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
     const rows=await pruneHistory();
     const prior=rows.find(h=>h.id===session.id && (h.mode===task.mode || (task.mode==='chat'&&h.mode==='vision')) && h.epoch===p.epoch && h.model===p.model);
-    if(task.mode==='vision'&&!photo&&!prior&&!asked.some(m=>m.role==='assistant')){
+    if(task.mode==='vision'&&!image&&!prior&&!asked.some(m=>m.role==='assistant')){
       throw new Known('未收到可以识别的图片，请重新拍照并选择「询问」。');
     }
-    if(session.resumed && !photo && task.mode==='chat' && !prior && !asked.some(m=>m.role==='assistant')){
+    if(session.resumed && !image && task.mode==='chat' && !prior && !asked.some(m=>m.role==='assistant')){
       asked[0].content='[上次对话记录不可用，请只依据这次内容作答。]\n'+asked[0].content;
     }
     const before=asked.some(m=>m.role==='assistant')?[]:(prior?.messages||[]);
@@ -75,7 +86,7 @@ async function conversation(match) {
     const r=await http(API+'/responses',{access:p.session.access,timeout:27,stream:true,json:{
       model:p.model,store:false,stream:true,
       instructions:prompts[task.mode],
-      input:withImage(input,photo)
+      input:withImage(input,image)
     }});
     need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
     const {text:answer,served,counts}=sseAnswer(r.body);
@@ -93,6 +104,7 @@ async function conversation(match) {
         await save('status',{feature:titles[task.mode],image:!!photo,epoch:p.epoch,model:p.model,served,counts,at:now()});
       }
     } catch { /* A local history write failure must not repeat a successful request. */ }
+    await remember({account:p.key,feature:titles[task.mode],image:photo,model:served||p.model,q:question,a:answer});
     return reply(session,answer,Array.from(asked.at(-1).content.split('\n')[0]).slice(0,20).join(''),task);
   } catch(e) {
     const failure=reason(e);
@@ -102,6 +114,7 @@ async function conversation(match) {
         await save('status',{feature:titles[task.mode],epoch:p.epoch,at:now(),failure});
       }
     }catch { /* The response must still be returned if local storage is full. */ }
+    if(p && question)await remember({account:p.key,feature:titles[task.mode],image:photo,q:question,failure});
     return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
   }
 }

@@ -19,8 +19,9 @@ function page(inner,poll=false) {
     'button,.button{text-align:center;font-weight:620;cursor:pointer;text-decoration:none;background:#12695e;color:white;border:none}button.alt{background:#ebf4f3;color:#15554f}button.login{background:#161819;border-radius:32px;color:#fff}'+
     'a{color:#07695e}b{color:#16594f}form{margin:0}summary{font-weight:600;cursor:pointer}details{margin:14px 0}aside{border-radius:16px;background:#d5eee6;padding:14px;margin-top:16px;overflow-wrap:anywhere}'+
     'nav{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-top:15px;flex-wrap:wrap}.settings{padding:6px 19px}.models>summary{color:#09695e}.models button.choice{background:transparent;border-color:#92bbb5;color:#15554f;text-align:left}button.danger{color:#a42a28;background:#ffefed}.warning{background:#fff2d3}.warning b{color:#874500}aside p{margin:4px 0}aside small{font-size:13px}article h1{font-size:25px}summary{line-height:2.2}'+
+    '.log section{border-top:1px solid #dfe9e9;padding:10px 0}.log section p{white-space:pre-wrap;margin:4px 0}.log .fail{color:#a42a28}'+
     'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}'+
-    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}}'+
+    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}.log section{border-color:#334443}.log .fail{color:#ffb4ab}}'+
     '</style></head>'+
     '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Siri-gpt<small>本机设置</small></header>'+inner+
     '<footer>Siri-gpt __VERSION__<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
@@ -85,6 +86,16 @@ function statusCard(recent){
   }
   return html+'</aside>';
 }
+function logCard(rows){
+  if(!rows.length)return '';
+  let html='<details class="log" open><summary>最近问答（'+rows.length+'）</summary>';
+  for(const r of rows.slice().reverse()){
+    html+='<section><small>'+esc(new Date(r.at*1000).toLocaleString('zh-CN'))+' · '+esc(r.feature||'Siri 问答')+(r.image?' · 含图片':'')+(r.model?' · '+esc(r.model):'')+'</small>'+
+      '<p><b>问</b> '+esc(r.q)+'</p>'+
+      (r.failure?'<p class="fail"><b>未完成</b> '+esc(r.failure)+'</p>':'<p><b>答</b> '+esc(r.a||'')+'</p>')+'</section>';
+  }
+  return html+action('clear','清除问答记录',hidden(rows[0].account))+'</details>';
+}
 async function workspace(p){
   const model=p.models.find(m=>m.slug===p.model),profile=hidden(p.key);
   const rec=await read('status');
@@ -98,6 +109,7 @@ async function workspace(p){
   for(const m of others)html+=action('model',modelCaption(m),profile+'<input type="hidden" name="model" value="'+esc(m.slug)+'">','choice');
   html+=refresh+'</details>';
   html+=statusCard(rec?.epoch===p.epoch?rec:null);
+  html+=logCard((await read('log',[])).filter(r=>r?.account===p.key));
   return html+'<nav><a href="/">刷新状态</a>'+manage+'</nav></article>';
 }
 async function dashboard() {
@@ -150,7 +162,7 @@ async function dashboard() {
     }
     if(p?.session)out+='<details><summary>添加账号或工作区</summary>'+action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+'</details>';
     out+='</details>';
-    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。停用前请先撤销授权。</small>'+action('clear','清除追问及调用记录',hidden(p.key))+'</details>';
+    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。最近 20 条问答文字也加密保存在本机，供本页查看。停用前请先撤销授权。</small>'+action('clear','清除追问、问答及调用记录',hidden(p.key))+'</details>';
     out+='</article>';
   }
   return local(page(out));
@@ -186,12 +198,12 @@ async function control() {
       box.active=p.key;
       p.models=[];
       await save('accounts',box);
-      erase('history');erase('status');
+      erase('history');erase('status');erase('log');
       await catalog();
     } else {
       need(p.key===box.active,'账号已变化，请刷新。');
       if(path==='/catalog')await catalog();
-      else if(path==='/clear'){erase('history');erase('status');}
+      else if(path==='/clear'){erase('history');erase('status');erase('log');}
       else if(path==='/model'){
         need(p.models.some(m=>m.slug===data.model),'请从授权账号的可用模型中选择。');
         if(p.model===data.model)return redirect(HOME+'/');

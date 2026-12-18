@@ -176,7 +176,7 @@ async function signOut(box,p) {
   const active=box.active===p.key;
   if(active)box.active='';
   await save('accounts',box);
-  if(active){erase('history');erase('status');erase('pending');}
+  if(active){erase('history');erase('status');erase('pending');erase('log');}
   if(!refresh)return true;
   for(const pause of [0,400]) {
     try {

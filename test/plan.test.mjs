@@ -152,7 +152,7 @@ test('panel distinguishes selected and returned model, and reports only valid to
   assert.match(body,/输入 421 tokens · 输出 73 tokens/);
   p.output=complete('two').replace('"status":"completed"','"status":"completed","model":"<b>","usage":{"input_tokens":-1,"output_tokens":55}');
   await p.chat();
-  const next=(await p.home()).body;
+  const next=(await p.home()).body.match(/<aside[\s\S]*?<\/aside>/)[0];
   assert.match(next,/服务返回的型号 未提供/);
   assert.doesNotMatch(next,/test-gpt-build|421 tokens|55 tokens/);
 });
@@ -403,10 +403,15 @@ test('a failed request replaces the old success without leaking user or upstream
   p.httpStatus=429;p.output='sensitive-output';
   await p.chat('private-input');
   const view=(await p.home()).body;
-  assert.match(view,/最近调用未完成/);assert.match(view,/上限/);
-  assert.doesNotMatch(view,/上次成功调用|private-input|sensitive-output/);
+  const card=view.match(/<aside[\s\S]*?<\/aside>/)[0];
+  assert.match(card,/最近调用未完成/);assert.match(card,/上限/);
+  assert.doesNotMatch(card,/上次成功调用|private-input|sensitive-output/);
+  // The local question log shows the question and the failure, never the upstream body.
+  assert.match(view,/<b>问<\/b> private-input<\/p><p class="fail"><b>未完成<\/b>/);
+  assert.doesNotMatch(view,/sensitive-output/);
   await p.post('clear',{profile:p.profile});
-  assert.doesNotMatch((await p.home()).body,/最近调用未完成/);
+  const cleared=(await p.home()).body;
+  assert.doesNotMatch(cleared,/最近调用未完成|最近问答|private-input/);
 });
 test('only completed answers have ChatGPT in the summary, leaving text clean',async()=>{
   const p=new Phone();await p.authorize();p.output=complete('例子。');
@@ -414,4 +419,24 @@ test('only completed answers have ChatGPT in the summary, leaving text clean',as
   assert.match(out.body,/ChatGPT · 举一个例子/);assert.equal(answer(out).text,'例子。');
   p.httpStatus=500;
   assert.doesNotMatch((await p.chat()).body,/ChatGPT · /);
+});
+test('panel shows recent questions and answers, newest first, only for the active account',async()=>{
+  const p=new Phone();await p.authorize();
+  assert.doesNotMatch((await p.home()).body,/最近问答/);
+  p.output=complete('天空因瑞利散射呈蓝色。');
+  await p.chat('嘿 Siri，问千问，为什么天空是蓝色的？');
+  p.output=complete('<script>x</script>');
+  await p.chat('第二个问题 & <b>');
+  const view=(await p.home()).body;
+  assert.match(view,/最近问答（2）/);
+  const second=view.indexOf('第二个问题 &amp; &lt;b&gt;'),first=view.indexOf('天空因瑞利散射呈蓝色。');
+  assert(second>0 && first>second);
+  assert.match(view,/&lt;script&gt;x&lt;\/script&gt;/);
+  assert.doesNotMatch(view,/<script>x/);
+  assert.match(view,/· test-gpt/);
+  for(let i=0;i<25;i++)await p.chat('第'+i+'问');
+  assert.match((await p.home()).body,/最近问答（20）/);
+  assert.doesNotMatch(JSON.stringify([...p.store]),/瑞利散射|第24问/);
+  assert.equal((await p.post('logout',{profile:p.profile})).status,303);
+  assert(!p.store.get('Siri-gpt.v1.log'));
 });

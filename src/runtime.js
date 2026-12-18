@@ -106,7 +106,7 @@ function pairingSecret(raw) {
     :/[\u3400-\u9fff]/.test(texts.join(''))?'参数里还是中文占位文字，没有换成生成的配对参数。':'';
   throw new ArgumentProblem('format','参数格式异常：脚本收到了参数，但没有找到有效的配对参数（'+facts+'）。'+hint+PAIRING_HELP);
 }
-const RECORDS=['accounts','pending','status','history'];
+const RECORDS=['accounts','pending','status','history','log'];
 async function opens(name) {
   try { await read(name); return true; } catch { return false; }
 }
