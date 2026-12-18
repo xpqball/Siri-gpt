@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bXXPKX9HNjz1rtq4CjU7IxLuJIN5UMeoXy3nIkWCZSc='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WPzqIABLslp2bna0/7FGLknvxT1xnmJtIUBQB5EKSvY='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'; object-src 'none'">
 <title>Siri-gpt · 本机生成专用模块</title>
 <style>
 * { box-sizing:border-box }
@@ -41,8 +41,8 @@ code { color:#006859; overflow-wrap:anywhere }
 </header>
 <main>
 <h3>01　仅在这台设备上生成</h3>
-<h1>生成你的专用模块</h1>
-<p>接下来用 Shadowrocket 连接自己的 ChatGPT 套餐。配对页不会联网。授权后，问答文字、用于识图的照片和撰写内容将按请求发送给 OpenAI。</p>
+<h1>首次配对</h1>
+<p>此页在手机上生成配对信息。授权后，对话、照片与撰写内容会按请求发送给 OpenAI。</p>
 <small>已有可用模块？请直接启用它。升级时只换脚本，重新配对会让原授权无法读取。</small>
 <button id="copy" type="button">生成并复制专用模块</button>
 <p role="status" id="message" aria-live="polite"></p>
@@ -59,14 +59,14 @@ code { color:#006859; overflow-wrap:anywhere }
 <li>在「配置 → 模块」停用 <b>Siri-gpt Setup</b>。</li>
 <li>点「新建模块」，全选替换为刚复制的内容，保存并启用 <b>Siri-gpt · ChatGPT 订阅</b>。</li>
 <li>重新编译当前配置，断开并重连。</li>
-<li>在 Safari 重新打开 <code>https://siri-gpt.test/</code>，从面板前往 OpenAI 授权。</li>
+<li>在 Safari 刷新此页，点 Continue with ChatGPT 授权。</li>
 </ol>
 </section>
-<footer>Siri-gpt 0.1.0 · 独立修改版<br>只在 OpenAI 官方页面登录。</footer>
+<footer>Siri-gpt 0.2.0 · 独立修改版<br>只在 OpenAI 官方页面登录。</footer>
 <script>// Executed in the reader's local Safari tab, never inside an account request.
 (() => {
   'use strict';
-  const template = "#!name=Siri-gpt · ChatGPT 订阅\n#!desc=连接后在 Safari 打开 https://siri-gpt.test/ 授权。授权后可发送文字、照片和撰写内容到 OpenAI。\n#!version=0.1.0\n#!category=AI\n\n[Host]\nsiri-gpt.test = 198.18.79.41\n\n[Rule]\nDOMAIN,siri-gpt.test,DIRECT\n\n[MITM]\nhostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test\n\n[Script]\nSiriGPTUI = type=http-request,pattern=^https:\\/\\/siri-gpt\\.test\\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/8cb3e67a0a2b05dfa19a27c87310ec7d958c7ba1/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTReturn = type=http-request,pattern=^http:\\/\\/127\\.0\\.0\\.1:53761\\/auth\\/callback(?:\\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/8cb3e67a0a2b05dfa19a27c87310ec7d958c7ba1/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTChat = type=http-request,pattern=^https:\\/\\/prod-yabuli\\.qianwen\\.com\\/v1\\/sessions\\/(?:[\\w-]+\\/)?responses(?:\\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/8cb3e67a0a2b05dfa19a27c87310ec7d958c7ba1/dist/Siri-gpt.js,argument=__LOCAL_PART__\n";
+  const template = "#!name=Siri-gpt · ChatGPT 订阅\n#!desc=连接后在 Safari 打开 https://siri-gpt.test/ 授权。授权后可发送文字、照片和撰写内容到 OpenAI。\n#!version=0.2.0\n#!category=AI\n\n[Host]\nsiri-gpt.test = 198.18.79.41\n\n[Rule]\nDOMAIN,siri-gpt.test,DIRECT\n\n[MITM]\nhostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test\n\n[Script]\nSiriGPTUI = type=http-request,pattern=^https:\\/\\/siri-gpt\\.test\\/.*$,requires-body=1,max-size=32768,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTReturn = type=http-request,pattern=^http:\\/\\/127\\.0\\.0\\.1:53761\\/auth\\/callback(?:\\?.*)?$,timeout=50,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\nSiriGPTChat = type=http-request,pattern=^https:\\/\\/prod-yabuli\\.qianwen\\.com\\/v1\\/sessions\\/(?:[\\w-]+\\/)?responses(?:\\?.*)?$,requires-body=1,max-size=4194304,timeout=55,engine=webview,script-path=https://raw.githubusercontent.com/xpqball/Siri-gpt/1bb622ebc132ef3f179fd892405d30223c8bc26f/dist/Siri-gpt.js,argument=__LOCAL_PART__\n";
   const message = document.getElementById('message');
   const copy = document.getElementById('copy');
   const manual = document.getElementById('manual');
