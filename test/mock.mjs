@@ -72,7 +72,7 @@ export class Phone {
       else cb(null,{status},typeof value==='string'?value:JSON.stringify(value));
     };
     const vars={
-      $request:{url,method,headers,body},$rocket:{},$argument:hook[0].argument,
+      $request:{url,method,headers,body},$rocket:{},$argument:Object.hasOwn(this,'argument')?this.argument:hook[0].argument,
       $persistentStore:{read:k=>this.store.get(k)??null,write:(v,k)=>{this.store.set(k,v);return true;}},
       $httpClient:{get:transmit,post:transmit},$done:out=>done.push(JSON.parse(JSON.stringify(out))),
       crypto:webcrypto,TextEncoder,TextDecoder,atob,btoa,Date:SimDate,

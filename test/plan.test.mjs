@@ -247,7 +247,7 @@ for(const mode of ['native','compat']){
     assert.doesNotMatch(JSON.stringify([...p.store]),/dummy-credential|tester@example|惯性|mock-once-only|oaiapp_mock|接着说/);
     const n='Siri-gpt.v1.accounts',v=p.store.get(n);
     p.store.set(n,v.slice(0,40)+(v[40]==='A'?'B':'A')+v.slice(41));
-    assert.match((await p.home()).body,/无法解开/);
+    assert.match((await p.home()).body,/本机记录无法读取/);
   });
 }
 test('no secure random generator fails locally',async()=>{
