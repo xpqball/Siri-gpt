@@ -95,7 +95,8 @@ test('prefer a listed image-capable model by default and honor an explicit later
   p.models=[{slug:'text',visibility:'list',input_modalities:['text']},
     {slug:'picture',visibility:'list',input_modalities:['text','image']}];
   const view=await p.authorize();
-  assert.match(view.body,/picture · 可识图/);
+  assert.match(view.body,/data-model="picture">picture/);
+  assert.match(view.body,/问答 · 识图 · 撰写/);
   assert(!/type="checkbox"/.test(view.body));
   await p.chat(camera(),'',agent);
   assert.equal(requests(p)[0].model,'picture');

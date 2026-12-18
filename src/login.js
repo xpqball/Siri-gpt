@@ -103,7 +103,7 @@ async function finishLogin(callback) {
   let profile=box.list.find(p=>p.client===client);
   need(!profile||profile.sub===c.sub,'账号身份不一致，未替换已有授权。');
   if(!profile) {
-    profile={key:uuid(),client,sub:c.sub,model:'',models:[],welcomed:false};
+    profile={key:uuid(),client,sub:c.sub,model:'',models:[]};
     box.list.push(profile);
   }
   const email=typeof c.email==='string'?c.email:'';
@@ -148,8 +148,8 @@ function upstreamFailure(status,code='') {
   if(status===404||status===400)return '模型或请求不受支持，请在本机面板刷新模型并重新选择。';
   return 'OpenAI 暂时无法完成请求，请稍后再试。';
 }
-async function catalog() {
-  const p=await activeAccess();
+async function catalog(profile) {
+  const p=profile || await activeAccess();
   const r=await http(API+'/models',{access:p.session.access});
   need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
   const models=(Array.isArray(r.value?.models)?r.value.models:[])
@@ -158,17 +158,25 @@ async function catalog() {
   need(models.length,'该授权未返回可选模型，请检查 ChatGPT 套餐使用权限。');
   const box=await accounts(),selected=chosen(box);
   need(selected?.key===p.key,'账号已切换，请重试。');
+  const previous=selected.model;
   selected.models=models;
   if(!models.some(m=>m.slug===selected.model)) selected.model=(models.find(m=>m.image===true)||models[0]).slug;
   await save('accounts',box);
+  if(previous && selected.model!==previous){erase('history');erase('status');}
+  return selected;
+}
+async function readyProfile(){
+  const p=await activeAccess();
+  return p.model && p.models.some(m=>m.slug===p.model) ? p : catalog(p);
 }
 async function signOut(box,p) {
   const refresh=p.session?.refresh;
   delete p.session;
   p.models=[];p.model='';
-  if(box.active===p.key) box.active='';
+  const active=box.active===p.key;
+  if(active)box.active='';
   await save('accounts',box);
-  erase('history');erase('pending');
+  if(active){erase('history');erase('status');erase('pending');}
   if(!refresh)return true;
   for(const pause of [0,400]) {
     try {

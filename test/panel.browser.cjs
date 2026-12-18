@@ -51,7 +51,7 @@ async function check(){
     for(const mode of ['auto','full','bare','busy','invalid_grant']){
       const p=new Phone(),width=mode==='bare'?320:390;
       p.rules=paired[mode==='bare'?1:0];
-      const ctx=await browser.newContext({viewport:{width,height:844},offline:true});
+      const ctx=await browser.newContext({viewport:{width,height:844},colorScheme:mode==='bare'?'dark':'light',offline:true});
       const page=await ctx.newPage(),errors=[];
       const fake=p.fixture.bind(p);
       let bad=mode==='invalid_grant',posts=0,rounds=0;
@@ -123,12 +123,13 @@ async function check(){
             await page.reload();await paste();
           }
         }
-        await at('select');await overflow();
-        await page.locator('form[action="/ack"] button').click();
-        await at('select');await page.selectOption('select','test-fast');
-        await page.locator('form[action="/model"] button').click();
-        await at('select');
-        assert.equal(await page.locator('select').inputValue(),'test-fast');
+        await at('[data-model]');await overflow();
+        assert.equal(await page.locator('[data-model]').getAttribute('data-model'),'test-gpt');
+        assert.equal(await page.locator('form[action="/ack"], button.login:visible').count(),0);
+        await page.locator('.models summary').click();
+        await page.locator('form[action="/model"] button').filter({hasText:'Test fast'}).click();
+        await at('[data-model="test-fast"]');
+        await overflow();
         p.output=complete('Simulated').replace('"status":"completed"','"status":"completed","model":"test-fast-1","usage":{"input_tokens":10,"output_tokens":3}');
         assert.equal(answer(await p.chat()).text,'Simulated');
         await page.goto(HOME+'/');await overflow();

@@ -47,7 +47,7 @@ test('separate host, PKCE challenge, state and nonce; reauth uses issued client'
   assert(!again.has('agent_name_hint'));
   assert.equal((await p.invoke(p.callback.split('&client_id')[0])).status,303);
 });
-test('local callback fallback, model catalog and one-time welcome',async()=>{
+test('local callback fallback, model catalog and compact dashboard',async()=>{
   const p=new Phone();await p.begin();
   assert.match((await p.home()).body,/本机回调没有自动打开/);
   assert.equal((await p.post('finish',{callback:p.callback})).status,303);
@@ -55,8 +55,8 @@ test('local callback fallback, model catalog and one-time welcome',async()=>{
   assert.match(panel.body,/Test fast/);
   assert.doesNotMatch(panel.body,/Hidden|dummy-credential|mock-once-only/);
   assert.match(panel.body,/已授权使用/);
-  await p.post('ack',{profile:p.profile});
-  assert.doesNotMatch((await p.home()).body,/已授权使用/);
+  assert.doesNotMatch(panel.body,/知道了|保存模型|action="\/ack"/);
+  assert.equal(panel.body.split('管理 ChatGPT 用量').length-1,1);
   const count=p.calls.length;
   assert.match((await p.invoke(p.callback)).body,/没有匹配/);
   assert.equal(p.calls.length,count);
@@ -188,7 +188,7 @@ test('identity-only consent cannot use plan',async()=>{
   assert(!p.calls.some(r=>r.url.startsWith(API)));
   const home=(await p.home()).body;
   assert.match(home,/上次没有取得可用的套餐授权/);
-  assert.doesNotMatch(home,/已授权使用 ChatGPT 套餐|<select/);
+  assert.doesNotMatch(home,/已授权使用 ChatGPT 套餐|<h1 data-model/);
 });
 test('catalog failure leaves a usable authorization, refresh only calls the model catalog',async()=>{
   const p=new Phone();
@@ -200,13 +200,13 @@ test('catalog failure leaves a usable authorization, refresh only calls the mode
   const page=(await p.home()).body;
   assert.match(page,/已授权使用 ChatGPT 套餐/);
   assert.match(page,/刷新可用模型/);
-  assert.doesNotMatch(page,/继续上次注册|<select/);
+  assert.doesNotMatch(page,/继续上次注册|<h1 data-model/);
   assert.equal(sends(p).length,0);
   const total=p.calls.length;
   p.fixture=fixture;
   assert.equal((await p.post('catalog',{profile:p.profile})).status,303);
   assert.deepEqual(p.calls.slice(total).map(c=>c.url),[API+'/models']);
-  assert.match((await p.home()).body,/<select/);
+  assert.match((await p.home()).body,/<h1 data-model/);
   assert.equal(p.calls.filter(c=>c.url.endsWith('/token')).length,1);
   assert.equal(sends(p).length,0);
 });
@@ -218,7 +218,7 @@ test('missing signing keys fail closed with a retryable registration and no mode
   await p.post('finish',{callback:p.callback.slice(7)});
   const page=(await p.home()).body;
   assert.match(page,/没有完成身份验证/);
-  assert.doesNotMatch(page,/已授权使用 ChatGPT 套餐|<select/);
+  assert.doesNotMatch(page,/已授权使用 ChatGPT 套餐|<h1 data-model/);
   assert(!p.calls.some(r=>r.url.startsWith(API)));
   const first=await p.post('login',{resume:'1'});
   p.auth=new URL(first.headers.Location);
@@ -226,7 +226,7 @@ test('missing signing keys fail closed with a retryable registration and no mode
   p.fixture=fixture;
   const applied=await p.post('finish',{callback:CALLBACK.slice(7)+'?code=next&state='+p.auth.searchParams.get('state')});
   assert.equal(applied.status,303);
-  assert.match((await p.home()).body,/<select/);
+  assert.match((await p.home()).body,/<h1 data-model/);
   assert.equal(sends(p).length,0);
 });
 for(const mode of ['native','compat']){
@@ -377,4 +377,41 @@ test('two accounts keep separate registration and context',async()=>{
   assert.equal(JSON.parse(sends(p).at(-1).body).input.length,1);
   assert.equal((await p.post('switch',{profile:a})).status,303);
   await p.home();assert.equal(p.profile,a);
+});
+test('first question recovers a missing catalog with no second sign-in or duplicate inference',async()=>{
+  const p=new Phone(),fixture=p.fixture.bind(p);
+  p.fixture=o=>o.url===API+'/models'?[500,{}]:fixture(o);
+  await p.begin();await p.invoke(p.callback);
+  p.fixture=fixture;
+  const n=p.calls.length;
+  assert.match(answer(await p.chat()).text,/惯性/);
+  assert.deepEqual(p.calls.slice(n).map(x=>x.url),[API+'/models',API+'/responses']);
+});
+test('no-op save keeps follow-up, changing model discards stale result and context',async()=>{
+  const p=new Phone();await p.authorize();
+  const old=answer(await p.chat());
+  await p.post('model',{profile:p.profile,model:'test-gpt'});
+  await p.chat('接着说',old.id);
+  assert.equal(JSON.parse(sends(p).at(-1).body).input.length,3);
+  await p.post('model',{profile:p.profile,model:'test-fast'});
+  assert.doesNotMatch((await p.home()).body,/上次成功调用/);
+  await p.chat('请解释',old.id);
+  assert.equal(JSON.parse(sends(p).at(-1).body).input.length,1);
+});
+test('a failed request replaces the old success without leaking user or upstream content',async()=>{
+  const p=new Phone();await p.authorize();await p.chat();
+  p.httpStatus=429;p.output='sensitive-output';
+  await p.chat('private-input');
+  const view=(await p.home()).body;
+  assert.match(view,/最近调用未完成/);assert.match(view,/上限/);
+  assert.doesNotMatch(view,/上次成功调用|private-input|sensitive-output/);
+  await p.post('clear',{profile:p.profile});
+  assert.doesNotMatch((await p.home()).body,/最近调用未完成/);
+});
+test('only completed answers have ChatGPT in the summary, leaving text clean',async()=>{
+  const p=new Phone();await p.authorize();p.output=complete('例子。');
+  const out=await p.chat('问千问，举一个例子');
+  assert.match(out.body,/ChatGPT · 举一个例子/);assert.equal(answer(out).text,'例子。');
+  p.httpStatus=500;
+  assert.doesNotMatch((await p.chat()).body,/ChatGPT · /);
 });

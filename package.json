@@ -1,6 +1,6 @@
 {
   "name": "siri-gpt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Siri Q&A, photo input and writing on iPhone using Shadowrocket and Sign in with ChatGPT",
   "private": true,
   "license": "MIT",

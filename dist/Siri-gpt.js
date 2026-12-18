@@ -1,4 +1,4 @@
-/* Siri-gpt 0.1.0
+/* Siri-gpt 0.2.0
 Derived from SiriPlan 0.2.0 and siri-llm 1.7.0.
 MIT License
 
@@ -423,7 +423,7 @@ async function finishLogin(callback) {
   let profile=box.list.find(p=>p.client===client);
   need(!profile||profile.sub===c.sub,'账号身份不一致，未替换已有授权。');
   if(!profile) {
-    profile={key:uuid(),client,sub:c.sub,model:'',models:[],welcomed:false};
+    profile={key:uuid(),client,sub:c.sub,model:'',models:[]};
     box.list.push(profile);
   }
   const email=typeof c.email==='string'?c.email:'';
@@ -468,8 +468,8 @@ function upstreamFailure(status,code='') {
   if(status===404||status===400)return '模型或请求不受支持，请在本机面板刷新模型并重新选择。';
   return 'OpenAI 暂时无法完成请求，请稍后再试。';
 }
-async function catalog() {
-  const p=await activeAccess();
+async function catalog(profile) {
+  const p=profile || await activeAccess();
   const r=await http(API+'/models',{access:p.session.access});
   need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
   const models=(Array.isArray(r.value?.models)?r.value.models:[])
@@ -478,17 +478,25 @@ async function catalog() {
   need(models.length,'该授权未返回可选模型，请检查 ChatGPT 套餐使用权限。');
   const box=await accounts(),selected=chosen(box);
   need(selected?.key===p.key,'账号已切换，请重试。');
+  const previous=selected.model;
   selected.models=models;
   if(!models.some(m=>m.slug===selected.model)) selected.model=(models.find(m=>m.image===true)||models[0]).slug;
   await save('accounts',box);
+  if(previous && selected.model!==previous){erase('history');erase('status');}
+  return selected;
+}
+async function readyProfile(){
+  const p=await activeAccess();
+  return p.model && p.models.some(m=>m.slug===p.model) ? p : catalog(p);
 }
 async function signOut(box,p) {
   const refresh=p.session?.refresh;
   delete p.session;
   p.models=[];p.model='';
-  if(box.active===p.key) box.active='';
+  const active=box.active===p.key;
+  if(active)box.active='';
   await save('accounts',box);
-  erase('history');erase('pending');
+  if(active){erase('history');erase('status');erase('pending');}
   if(!refresh)return true;
   for(const pause of [0,400]) {
     try {
@@ -521,9 +529,12 @@ function page(inner,poll=false) {
     'button,.button,select,input{display:block;min-height:46px;width:100%;padding:10px 12px;border-radius:13px;font:inherit;margin-top:12px;border:1px solid #d6e4e2;background:white;color:inherit}'+
     'button,.button{text-align:center;font-weight:620;cursor:pointer;text-decoration:none;background:#12695e;color:white;border:none}button.alt{background:#ebf4f3;color:#15554f}button.login{background:#161819;border-radius:32px;color:#fff}'+
     'a{color:#07695e}b{color:#16594f}form{margin:0}summary{font-weight:600;cursor:pointer}details{margin:14px 0}aside{border-radius:16px;background:#d5eee6;padding:14px;margin-top:16px;overflow-wrap:anywhere}'+
-    'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}</style></head>'+
+    'nav{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-top:15px;flex-wrap:wrap}.settings{padding:6px 19px}.models>summary{color:#09695e}.models button.choice{background:transparent;border-color:#92bbb5;color:#15554f;text-align:left}button.danger{color:#a42a28;background:#ffefed}.warning{background:#fff2d3}.warning b{color:#874500}aside p{margin:4px 0}aside small{font-size:13px}article h1{font-size:25px}summary{line-height:2.2}'+
+    'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}'+
+    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}}'+
+    '</style></head>'+
     '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Siri-gpt<small>本机设置</small></header>'+inner+
-    '<footer>Siri-gpt 0.1.0<br>独立修改版，非 Apple 或 OpenAI 官方应用<br>本页不接收账号密码、API Key 或 Cookie。</footer></body></html>';
+    '<footer>Siri-gpt 0.2.0<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
 }
 function busyPage(seconds) {
   return local(page('<article role="status"><h1>正在处理账号请求</h1>'+
@@ -544,43 +555,51 @@ function action(path,label,extra='',kind='alt',attrs='') {
 }
 const hidden = key => '<input type="hidden" name="profile" value="'+esc(key)+'">';
 const manage = '<a href="'+USAGE+'" rel="noreferrer noopener" target="_blank">管理 ChatGPT 用量</a>';
-async function dashboard(note='') {
+function modelCaption(m){
+  return m.name+(m.image===true?' · 可识图':m.image===false?' · 仅文字':'');
+}
+function statusCard(recent){
+  if(!recent)return '<aside><b>等待首次调用</b><p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」</p><small>系统仍显示「问千问」。收到 GPT 回复后，刷新这里即可核对模型。</small></aside>';
+  const label=esc(recent.feature||'Siri 问答')+(recent.image?' · 已提交图片':'');
+  const stamp=esc(new Date(recent.at*1000).toLocaleString('zh-CN'));
+  let html='<aside'+(recent.failure?' class="warning"':'')+'><b>'+(recent.failure?'最近调用未完成':'上次成功调用')+'</b><small>'+stamp+'</small><p>'+label+'</p>';
+  if(recent.failure)html+='<p>'+esc(recent.failure)+'</p>';
+  else{
+    if(!recent.served || recent.served!==recent.model)html+='<small>请求模型 <code>'+esc(recent.model)+'</code></small>';
+    html+='<p>服务返回的型号 '+(recent.served?'<code>'+esc(recent.served)+'</code>':'未提供')+'</p>';
+    if(recent.counts)html+='<small>输入 '+esc(recent.counts.input)+' tokens · 输出 '+esc(recent.counts.output)+' tokens</small>';
+  }
+  return html+'</aside>';
+}
+async function workspace(p){
+  const model=p.models.find(m=>m.slug===p.model),profile=hidden(p.key);
+  const rec=await read('status');
+  const refresh=action('catalog','刷新可用模型',profile);
+  let html='<article><small>已授权使用 ChatGPT 套餐</small>';
+  if(!model)return html+'<h2>还没有可用模型</h2><p>请刷新模型列表，无需重复登录。</p>'+refresh+'</article>';
+  const others=p.models.filter(m=>m.slug!==p.model);
+  html+='<h1 data-model="'+esc(p.model)+'">'+esc(model.name)+'</h1><small>'+
+    (model.image===true?'问答 · 识图 · 撰写':model.image===false?'问答 · 撰写。本模型仅支持文字。':'问答 · 撰写。识图能力待验证。')+'</small>';
+  html+='<details class="models"><summary>'+(others.length?'切换模型':'模型管理')+'</summary>';
+  for(const m of others)html+=action('model',modelCaption(m),profile+'<input type="hidden" name="model" value="'+esc(m.slug)+'">','choice');
+  html+=refresh+'</details>';
+  html+=statusCard(rec?.epoch===p.epoch?rec:null);
+  return html+'<nav><a href="/">刷新状态</a>'+manage+'</nav></article>';
+}
+async function dashboard() {
   const remaining=lockRemaining('account');
   if(remaining)return busyPage(remaining);
   const box=await accounts(),p=chosen(box),pending=await read('pending');
   const waiting=pending?.state && pending.until>now();
   const retry=!waiting && clientOK(pending?.client);
-  let out=note?'<aside role="status">'+esc(note)+'</aside>':'';
-  if(p?.session){
-    if(!p.welcomed) {
-      out+='<article role="dialog" aria-label="已授权"><h2>已授权使用 ChatGPT 套餐</h2><p>符合条件的 Siri 问答将使用你的套餐或可用点数，可在 ChatGPT 设置中管理用量。</p>'+manage+action('ack','知道了',hidden(p.key),'')+'</article>';
-    }
-    out+='<article><small>当前账号 · '+esc(p.label)+'</small><h1>使用 ChatGPT 套餐</h1>'+manage;
-    if(p.models.length) {
-      out+=action('model','保存模型',hidden(p.key)+'<select name="model" aria-label="选择套餐内的模型">'+p.models.map(m=>
-        '<option value="'+esc(m.slug)+'"'+(p.model===m.slug?' selected':'')+'>'+esc(m.name)+(m.image===true?' · 可识图':m.image===false?' · 仅文字':'')+'</option>').join('')+'</select>','');
-      out+='<small>当前请求模型 <code>'+esc(p.model)+'</code></small>'+
-        '<p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」</p>';
-      const image=p.models.find(m=>m.slug===p.model)?.image;
-      out+='<p><b>问答、识图和撰写已启用</b></p><small>'+
-        (image===false?'所选模型只支持文字，请更换支持图片的模型。':image===true?'所选模型支持图片输入。':'模型列表未说明识图能力，请用一张无敏感信息的照片测试。')+
-        ' 识图时选「询问」。原图不会存入追问记录，追问仅参考文字。图片和撰写内容会发给 OpenAI。</small>';
-      const recent=await read('status');
-      if(recent && recent.epoch===p.epoch){
-        out+='<aside><b>上次成功调用</b><p>'+esc(recent.feature||'Siri 问答')+(recent.image?' · 已提交图片':'')+'</p><small>'+esc(new Date(recent.at*1000).toLocaleString('zh-CN'))+'</small>'+
-          '<p>请求模型 <code>'+esc(recent.model)+'</code><br>服务返回的型号 '+(recent.served?'<code>'+esc(recent.served)+'</code>':'未提供')+'</p>';
-        if(recent.counts)out+='<small>输入 '+esc(recent.counts.input)+' tokens · 输出 '+esc(recent.counts.output)+' tokens<br>本次请求的用量，实际额度以 ChatGPT 用量页为准。</small>';
-        out+='</aside>';
-      }
-    } else out+='<p>读取本账号支持的模型后才能使用 Siri 问答。</p>';
-    out+=action('catalog','刷新可用模型',hidden(p.key))+action('clear','清除本机追问记录')+'</article>';
-  } else if(!waiting && !retry) {
-    out+='<article><small>Siri 问答 · 识图 · 撰写</small><h1>使用已有的 ChatGPT 订阅</h1>'+
-      '<p>前往 <b>auth.openai.com</b> 登录，选择是否允许 Siri-gpt 使用你的套餐额度。无需填写 API Key。</p>'+
-      '<p>首次连接时，ChatGPT 会将这个脚本登记为智能体。问答可能占用与 Codex 共用的额度或已允许使用的点数。</p>'+
-      '<p>授权后将向 OpenAI 发送匹配的问题、当前照片、撰写内容及必要的文字上下文。模块不保存原图，追问记录含回答和文字，有效期 10 分钟。请关闭请求记录，保留系统发送确认。</p>'+
+  let out='';
+  if(!waiting && !retry && p?.session)out=await workspace(p);
+  else if(!waiting && !retry) {
+    out+='<article><small>Siri 问答 · 识图 · 撰写</small><h1>连接 ChatGPT</h1>'+
+      '<p>登录后使用套餐内的应用额度或可用点数，可能与 Codex 共用。</p>'+
+      '<p>匹配的问题、图片、撰写内容和必要的文字上下文会发送给 OpenAI。请保留系统发送确认并关闭请求记录。</p>'+
       action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+
-      '<small>仅在 OpenAI 官网登录。成功后回到此页刷新。</small></article>';
+      '<small>仅在 auth.openai.com 登录。若未跳回，请<a href="/">刷新此页</a>查看授权进度。</small></article>';
   }
   if(waiting) {
     out='<article><h2>等待本机授权返回</h2><p>若 Safari 在 127.0.0.1 提示无法连接，请保留该标签页，展开下方选项。</p>'+
@@ -603,21 +622,23 @@ async function dashboard(note='') {
       '<small>仅保留了这次的注册信息。重新登录会生成新的验证参数。</small>'+
       action('login','Continue with ChatGPT',extra,'login','target="_blank" rel="noopener"')+
       action('cancel','放弃本次注册信息')+'</article>'+out;
-  } else if(!p?.session) {
-    out+='<article><h2>如果 Safari 无法连接本机</h2><p>请保留返回标签页，在原来的本机面板刷新一次，查看「本机回调没有自动打开」。10 分钟内有效，授权码可能更早失效。</p></article>';
   }
-  if(box.list.length) {
-    out+='<article><details'+(p?.session?'':' open')+'><summary>账号与授权</summary>';
+  if(box.list.length && !waiting && !retry) {
+    out+='<article class="settings"><details><summary>'+(p?.session?'账号与授权':'使用已有账号')+'</summary>';
     for(const q of box.list){
       out+='<p>'+esc(q.label)+(p===q?' · 当前':'')+'</p>';
-      if(q.session && p!==q)out+=action('switch','切换到这个账号',hidden(q.key));
-      out+=action('login','Continue with ChatGPT',hidden(q.key),'login','target="_blank" rel="noopener"');
-      if(q.session)out+=action('logout','撤销并退出此账号',hidden(q.key));
+      if(!q.session)out+=action('login','Continue with ChatGPT',hidden(q.key),'login','target="_blank" rel="noopener"');
+      else{
+        if(p!==q)out+=action('switch','切换到这个账号',hidden(q.key));
+        out+='<details><summary>管理授权</summary>'+action('login','重新授权',hidden(q.key),'alt','target="_blank" rel="noopener"')+
+          action('logout','撤销并退出此账号',hidden(q.key),'danger')+'</details>';
+      }
     }
-    if(p?.session)out+='<details><summary>添加其他账号或工作区</summary>'+action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+'</details>';
-    out+='</details></article>';
+    if(p?.session)out+='<details><summary>添加账号或工作区</summary>'+action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+'</details>';
+    out+='</details>';
+    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。停用前请先撤销授权。</small>'+action('clear','清除追问及调用记录',hidden(p.key))+'</details>';
+    out+='</article>';
   }
-  out+='<p><a href="/">刷新本机面板</a> · '+manage+'</p><small>登录资料和追问上下文加密保存在小火箭中。对话闲置 10 分钟后，在下次访问时清理。停用前请先退出账号。</small>';
   return local(page(out));
 }
 async function completeReturn(callback) {
@@ -635,7 +656,6 @@ async function control() {
   need(method==='POST' && header('origin')===HOME,'只接受从本机设置页提交的操作。');
   const data=parseForm(req.body);
   need(data.csrf && data.csrf===csrf(),'页面已过期，请刷新后重试。');
-  if(path==='/clear'){erase('history');erase('status');return redirect(HOME+'/');}
   return locked('account',async()=>{
     if(path==='/finish')return completeReturn(pastedCallback(data.callback));
     const box=await accounts();
@@ -646,9 +666,9 @@ async function control() {
     need(p?.session,'请先登录。');
     if(path==='/logout'){
       const ok=await signOut(box,p);
-      erase('status');
       if(!ok)return errorPage('已清除本机令牌，但远程撤销未确认。请在 ChatGPT 设置中断开此应用。');
     } else if(path==='/switch') {
+      if(box.active===p.key)return redirect(HOME+'/');
       box.active=p.key;
       p.models=[];
       await save('accounts',box);
@@ -657,12 +677,13 @@ async function control() {
     } else {
       need(p.key===box.active,'账号已变化，请刷新。');
       if(path==='/catalog')await catalog();
-      else if(path==='/ack'){p.welcomed=true;await save('accounts',box);}
+      else if(path==='/clear'){erase('history');erase('status');}
       else if(path==='/model'){
         need(p.models.some(m=>m.slug===data.model),'请从授权账号的可用模型中选择。');
+        if(p.model===data.model)return redirect(HOME+'/');
         p.model=data.model;
         await save('accounts',box);
-        erase('history');
+        erase('history');erase('status');
       }else return local('',404);
     }
     return redirect(HOME+'/');
@@ -755,7 +776,9 @@ function formattedAnswer(session,answer,summary,task,failed) {
     return out.start()+splitText(answer,40).map(chunk=>out.delta(chunk)).join('')+out.finish();
   }
   const vision=task.mode==='vision';
-  return buildSiriBody({...common,text:answer,summary:vision?'视觉智能':summary,
+  // iOS controls the extension label. Credit only a complete reply in its summary.
+  const caption=failed?'Siri-gpt':vision?'ChatGPT · 识图':'ChatGPT · '+Array.from(summary).slice(0,10).join('');
+  return buildSiriBody({...common,text:answer,summary:caption,
     model:vision?'qwenapp-apple-vqa-siri':SIRI_MODEL_ID});
 }
 
@@ -817,11 +840,11 @@ async function conversation(match) {
   const task=taskFor(body,ua,group);
   if(!task)return {};
   const session={id:match[1]||newSessionId(),resumed:!!match[1]};
+  let p;
   try {
     const {messages:asked,photo}=prepareInput(body,task);
     await init();
-    const p=await locked('account',activeAccess);
-    need(p.model && p.models.some(m=>m.slug===p.model),'请在 '+HOME+'/ 刷新账号模型并选择一个模型。');
+    p=await locked('account',readyProfile);
     if(photo)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
     const rows=await pruneHistory();
     const prior=rows.find(h=>h.id===session.id && (h.mode===task.mode || (task.mode==='chat'&&h.mode==='vision')) && h.epoch===p.epoch && h.model===p.model);
@@ -855,7 +878,16 @@ async function conversation(match) {
       }
     } catch { /* A local history write failure must not repeat a successful request. */ }
     return reply(session,answer,Array.from(asked.at(-1).content.split('\n')[0]).slice(0,20).join(''),task);
-  } catch(e) { return reply(session,'Siri-gpt · '+reason(e),'Siri-gpt',task,true); }
+  } catch(e) {
+    const failure=reason(e);
+    if(p)try {
+      const active=chosen(await accounts());
+      if(active?.epoch===p.epoch && active?.model===p.model){
+        await save('status',{feature:titles[task.mode],epoch:p.epoch,at:now(),failure});
+      }
+    }catch { /* The response must still be returned if local storage is full. */ }
+    return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
+  }
 }
 
 // WebKit may expose getRandomValues but omit SubtleCrypto in embedded pages.

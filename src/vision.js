@@ -84,6 +84,8 @@ function formattedAnswer(session,answer,summary,task,failed) {
     return out.start()+splitText(answer,40).map(chunk=>out.delta(chunk)).join('')+out.finish();
   }
   const vision=task.mode==='vision';
-  return buildSiriBody({...common,text:answer,summary:vision?'视觉智能':summary,
+  // iOS controls the extension label. Credit only a complete reply in its summary.
+  const caption=failed?'Siri-gpt':vision?'ChatGPT · 识图':'ChatGPT · '+Array.from(summary).slice(0,10).join('');
+  return buildSiriBody({...common,text:answer,summary:caption,
     model:vision?'qwenapp-apple-vqa-siri':SIRI_MODEL_ID});
 }

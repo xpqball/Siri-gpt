@@ -56,11 +56,11 @@ async function conversation(match) {
   const task=taskFor(body,ua,group);
   if(!task)return {};
   const session={id:match[1]||newSessionId(),resumed:!!match[1]};
+  let p;
   try {
     const {messages:asked,photo}=prepareInput(body,task);
     await init();
-    const p=await locked('account',activeAccess);
-    need(p.model && p.models.some(m=>m.slug===p.model),'请在 '+HOME+'/ 刷新账号模型并选择一个模型。');
+    p=await locked('account',readyProfile);
     if(photo)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
     const rows=await pruneHistory();
     const prior=rows.find(h=>h.id===session.id && (h.mode===task.mode || (task.mode==='chat'&&h.mode==='vision')) && h.epoch===p.epoch && h.model===p.model);
@@ -94,5 +94,14 @@ async function conversation(match) {
       }
     } catch { /* A local history write failure must not repeat a successful request. */ }
     return reply(session,answer,Array.from(asked.at(-1).content.split('\n')[0]).slice(0,20).join(''),task);
-  } catch(e) { return reply(session,'Siri-gpt · '+reason(e),'Siri-gpt',task,true); }
+  } catch(e) {
+    const failure=reason(e);
+    if(p)try {
+      const active=chosen(await accounts());
+      if(active?.epoch===p.epoch && active?.model===p.model){
+        await save('status',{feature:titles[task.mode],epoch:p.epoch,at:now(),failure});
+      }
+    }catch { /* The response must still be returned if local storage is full. */ }
+    return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
+  }
 }
