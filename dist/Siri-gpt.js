@@ -1,4 +1,4 @@
-/* Siri-gpt 0.2.0
+/* Siri-gpt 0.2.2
 Derived from SiriPlan 0.2.0 and siri-llm 1.7.0.
 MIT License
 
@@ -111,16 +111,73 @@ function putRaw(name,v) {
 }
 const erase = name => putRaw(name,'');
 let vault;
+// Three different failures, three different fixes. Never echo the argument itself:
+// the diagnostics below report only its type, length and character classes.
+class ArgumentProblem extends Known {
+  constructor(kind,message) { super(message); this.kind=kind; }
+}
+class Sealed extends Known {
+  constructor(kind,message) { super(message); this.kind=kind; }
+}
+const PAIRING_HELP='正式模块三条脚本规则末尾的 argument= 后面应是同一串 64 位参数，只含数字和小写字母 a～f，不加引号、空格或其他文字。';
+function argumentFacts(text) {
+  const facts=['共 '+text.length+' 个字符'];
+  if(text!==text.trim())facts.push('首尾有空格或换行');
+  if(/["'\u201c\u201d\u2018\u2019`]/.test(text))facts.push('带有引号');
+  if(/[^\x20-\x7e]/.test(text.trim()))facts.push('含中文、全角或不可见字符');
+  if(/[=&]/.test(text))facts.push('含 = 或 &');
+  if(/%[0-9a-f]{2}/i.test(text))facts.push('含 % 编码');
+  const hex=(text.match(/[0-9a-f]/gi)||[]).length;
+  facts.push('其中数字和 a～f 字母 '+hex+' 个');
+  return facts.join('，');
+}
+// Shadowrocket builds differ in how they hand over argument=: as typed, trimmed,
+// quoted, percent-encoded, as key=value, or as an object for #!arguments.
+// Accept exactly one standalone 64-digit hex value in any of these shapes.
+function pairingSecret(raw) {
+  const missing=detail=>new ArgumentProblem('missing','参数缺失：'+detail+PAIRING_HELP+'保存后重新连接小火箭。');
+  if(raw===undefined || raw===null)throw missing('小火箭没有把配对参数传给脚本。');
+  let texts;
+  if(typeof raw==='string' || typeof raw==='number')texts=[String(raw)];
+  else if(typeof raw==='object')texts=Object.values(raw).filter(v=>typeof v==='string'||typeof v==='number').map(String);
+  else throw new ArgumentProblem('format','参数格式异常：脚本收到的参数类型是 '+typeof raw+'，不是文字。'+PAIRING_HELP);
+  if(!texts.some(t=>t.trim()))throw missing('小火箭传来的配对参数是空的。');
+  if(texts.every(t=>/^\s*\{\{\{[^}]*\}\}\}\s*$/.test(t)))throw missing('模块参数还没有填写。');
+  const found=new Set();
+  for(let t of texts) {
+    t=t.replace(/[\u200b-\u200d\u2060\ufeff]/g,'');
+    if(/%[0-9a-f]{2}/i.test(t)) { try { t=decodeURIComponent(t); } catch {} }
+    for(const m of t.matchAll(/(?:^|[^0-9a-f])([0-9a-f]{64})(?![0-9a-f])/gi))found.add(m[1].toLowerCase());
+  }
+  if(found.size===1)return [...found][0];
+  const facts=typeof raw==='object'?'收到 '+texts.length+' 个字段，'+texts.map(argumentFacts).join('；'):argumentFacts(texts[0]);
+  const hint=found.size>1?'参数里有多段不同的 64 位字符串。'
+    :/[\u3400-\u9fff]/.test(texts.join(''))?'参数里还是中文占位文字，没有换成生成的配对参数。':'';
+  throw new ArgumentProblem('format','参数格式异常：脚本收到了参数，但没有找到有效的配对参数（'+facts+'）。'+hint+PAIRING_HELP);
+}
+const RECORDS=['accounts','pending','status','history','log'];
+async function opens(name) {
+  try { await read(name); return true; } catch { return false; }
+}
+const MISMATCH='旧授权无法解密：配对参数格式正确，但和这台手机保存授权时用的参数不同（通常是重新生成了专用模块）。可以把原专用模块的 argument= 恢复到三条规则中，也可以清除旧授权后重新登录 ChatGPT。';
 async function init() {
   need(cryptoApi.getRandomValues && typeof TextEncoder==='function' && typeof TextDecoder==='function'
     && typeof btoa==='function' && typeof atob==='function',
     '当前小火箭 WebView 缺少 Web Crypto 或编码支持。请更新并确认引擎为 webview。未发起授权。');
-  need(typeof $argument==='string' && /^[a-f0-9]{64}$/.test($argument),'模块本地参数不完整，请重新导入配套模块。');
+  const secret=pairingSecret(typeof $argument==='undefined'?undefined:$argument);
   if(!cryptoApi.subtle)cryptoApi.subtle=compat();
   let salt=getRaw('salt');
   if(!salt) { salt=tok(); putRaw('salt',salt); }
-  const raw=await cryptoApi.subtle.digest('SHA-256',utf(KEY+$argument+'.'+salt));
+  const raw=await cryptoApi.subtle.digest('SHA-256',utf(KEY+secret+'.'+salt));
   vault=await cryptoApi.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+  // A small marker tells a different pairing argument apart from a damaged record.
+  if(getRaw('check')) {
+    if(!(await opens('check')))throw new Sealed('mismatch',MISMATCH);
+  } else {
+    const prior=RECORDS.find(getRaw);
+    if(prior && !(await opens(prior)))throw new Sealed('mismatch',MISMATCH);
+    await save('check',{v:1});
+  }
 }
 // Bind the encrypted record to its purpose. A fresh IV is generated on every write.
 async function save(name,value) {
@@ -134,7 +191,7 @@ async function read(name,alt=null) {
   try {
     const [iv,ct]=v.split('.');
     return JSON.parse(str(await cryptoApi.subtle.decrypt({name:'AES-GCM',iv:decode(iv),additionalData:utf(KEY+name)},vault,decode(ct))));
-  } catch {throw new Known('无法解开本地记录。请恢复原配套模块，或从 ChatGPT 撤销授权后清理本机数据。');}
+  } catch {throw new Sealed('damaged','本机记录无法读取：配对参数正确，但部分本地记录已损坏。可以清除本机授权后重新登录 ChatGPT。');}
 }
 const enabledEndpoints = new Set([JWKS,TOKEN,REVOKE,API+'/models',API+'/responses']);
 function http(endpoint,options={}) {
@@ -496,7 +553,7 @@ async function signOut(box,p) {
   const active=box.active===p.key;
   if(active)box.active='';
   await save('accounts',box);
-  if(active){erase('history');erase('status');erase('pending');}
+  if(active){erase('history');erase('status');erase('pending');erase('log');}
   if(!refresh)return true;
   for(const pause of [0,400]) {
     try {
@@ -530,11 +587,12 @@ function page(inner,poll=false) {
     'button,.button{text-align:center;font-weight:620;cursor:pointer;text-decoration:none;background:#12695e;color:white;border:none}button.alt{background:#ebf4f3;color:#15554f}button.login{background:#161819;border-radius:32px;color:#fff}'+
     'a{color:#07695e}b{color:#16594f}form{margin:0}summary{font-weight:600;cursor:pointer}details{margin:14px 0}aside{border-radius:16px;background:#d5eee6;padding:14px;margin-top:16px;overflow-wrap:anywhere}'+
     'nav{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-top:15px;flex-wrap:wrap}.settings{padding:6px 19px}.models>summary{color:#09695e}.models button.choice{background:transparent;border-color:#92bbb5;color:#15554f;text-align:left}button.danger{color:#a42a28;background:#ffefed}.warning{background:#fff2d3}.warning b{color:#874500}aside p{margin:4px 0}aside small{font-size:13px}article h1{font-size:25px}summary{line-height:2.2}'+
+    '.log section{border-top:1px solid #dfe9e9;padding:10px 0}.log section p{white-space:pre-wrap;margin:4px 0}.log .fail{color:#a42a28}'+
     'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}'+
-    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}}'+
+    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}.log section{border-color:#334443}.log .fail{color:#ffb4ab}}'+
     '</style></head>'+
     '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Siri-gpt<small>本机设置</small></header>'+inner+
-    '<footer>Siri-gpt 0.2.0<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
+    '<footer>Siri-gpt 0.2.2<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
 }
 function busyPage(seconds) {
   return local(page('<article role="status"><h1>正在处理账号请求</h1>'+
@@ -543,6 +601,31 @@ function busyPage(seconds) {
     '<a class="button" href="'+HOME+'/">查看最新状态</a></article>',true));
 }
 const errorPage = msg => local(page('<article><h2>未完成操作</h2><p>'+esc(msg)+'</p><a class="button" href="'+HOME+'/">回到本机面板</a></article>'));
+// Shows only the kind of problem and character classes, never the pairing argument.
+function argumentPage(e) {
+  return local(page('<article class="warning"><h2>'+(e.kind==='missing'?'参数缺失':'参数格式异常')+'</h2><p>'+esc(e.message)+'</p>'+
+    '<small>本页只显示参数的长度和字符类型，不显示参数本身。请勿把模块内容发给别人。</small>'+
+    '<a class="button" href="'+HOME+'/">改好后重新检查</a></article>'));
+}
+function sealedPage(e) {
+  return local(page('<article><h2>'+(e.kind==='mismatch'?'旧授权无法解密':'本机记录无法读取')+'</h2><p>'+esc(e.message)+'</p>'+
+    '<a class="button" href="'+HOME+'/">恢复原模块后重新检查</a>'+
+    '<details><summary>清除旧授权，重新登录</summary><small>只清除本机保存的账号、授权和追问记录，不影响证书和模块。旧授权无法从这里远程撤销，请到 ChatGPT 设置的已连接应用中断开旧的 Siri-gpt。</small>'+
+    action('reset','清除旧授权并重新登录','','danger')+'</details></article>'));
+}
+// Works without the vault key, but only clears records that the current argument cannot open.
+async function resetVault() {
+  need(header('origin')===HOME,'只接受从本机设置页提交的操作。');
+  const data=parseForm(req.body);
+  need(data.csrf && data.csrf===csrf(),'页面已过期，请刷新后重试。');
+  return locked('account',async()=>{
+    let sealed=false;
+    try { await init(); } catch(e) { if(!(e instanceof Sealed))throw e; sealed=true; }
+    for(const n of RECORDS)if(!sealed && getRaw(n) && !(await opens(n)))sealed=true;
+    if(sealed){for(const n of [...RECORDS,'check'])erase(n);}
+    return redirect(HOME+'/');
+  });
+}
 function csrf() {
   let v=getRaw('csrf');
   if(!v){v=tok();putRaw('csrf',v);}
@@ -571,6 +654,16 @@ function statusCard(recent){
   }
   return html+'</aside>';
 }
+function logCard(rows){
+  if(!rows.length)return '';
+  let html='<details class="log" open><summary>最近问答（'+rows.length+'）</summary>';
+  for(const r of rows.slice().reverse()){
+    html+='<section><small>'+esc(new Date(r.at*1000).toLocaleString('zh-CN'))+' · '+esc(r.feature||'Siri 问答')+(r.image?' · 含图片':'')+(r.model?' · '+esc(r.model):'')+'</small>'+
+      '<p><b>问</b> '+esc(r.q)+'</p>'+
+      (r.failure?'<p class="fail"><b>未完成</b> '+esc(r.failure)+'</p>':'<p><b>答</b> '+esc(r.a||'')+'</p>')+'</section>';
+  }
+  return html+action('clear','清除问答记录',hidden(rows[0].account))+'</details>';
+}
 async function workspace(p){
   const model=p.models.find(m=>m.slug===p.model),profile=hidden(p.key);
   const rec=await read('status');
@@ -584,6 +677,7 @@ async function workspace(p){
   for(const m of others)html+=action('model',modelCaption(m),profile+'<input type="hidden" name="model" value="'+esc(m.slug)+'">','choice');
   html+=refresh+'</details>';
   html+=statusCard(rec?.epoch===p.epoch?rec:null);
+  html+=logCard((await read('log',[])).filter(r=>r?.account===p.key));
   return html+'<nav><a href="/">刷新状态</a>'+manage+'</nav></article>';
 }
 async function dashboard() {
@@ -636,7 +730,7 @@ async function dashboard() {
     }
     if(p?.session)out+='<details><summary>添加账号或工作区</summary>'+action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+'</details>';
     out+='</details>';
-    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。停用前请先撤销授权。</small>'+action('clear','清除追问及调用记录',hidden(p.key))+'</details>';
+    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。最近 20 条问答文字也加密保存在本机，供本页查看。停用前请先撤销授权。</small>'+action('clear','清除追问、问答及调用记录',hidden(p.key))+'</details>';
     out+='</article>';
   }
   return local(page(out));
@@ -672,12 +766,12 @@ async function control() {
       box.active=p.key;
       p.models=[];
       await save('accounts',box);
-      erase('history');erase('status');
+      erase('history');erase('status');erase('log');
       await catalog();
     } else {
       need(p.key===box.active,'账号已变化，请刷新。');
       if(path==='/catalog')await catalog();
-      else if(path==='/clear'){erase('history');erase('status');}
+      else if(path==='/clear'){erase('history');erase('status');erase('log');}
       else if(path==='/model'){
         need(p.models.some(m=>m.slug===data.model),'请从授权账号的可用模型中选择。');
         if(p.model===data.model)return redirect(HOME+'/');
@@ -817,6 +911,16 @@ function sseAnswer(data) {
   need(done && (finalText||joined).trim(),interrupted);
   return {text:(finalText||joined).trim(),served,counts};
 }
+// A readable log for the local panel only: text, never images, newest last.
+const LOG_SIZE=20;
+const clip=(v,n)=>{const a=Array.from(String(v));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};
+async function remember(entry) {
+  try {
+    const rows=(await read('log',[])).filter(r=>r && typeof r.q==='string');
+    rows.push({...entry,q:clip(entry.q,1500),a:clip(entry.a,4000),at:now()});
+    await save('log',rows.slice(-LOG_SIZE));
+  } catch { /* The log is a convenience; it must never block a reply. */ }
+}
 async function pruneHistory() {
   const rows=await read('history',[]);
   const live=rows.filter(h=>h.until>now());
@@ -840,18 +944,19 @@ async function conversation(match) {
   const task=taskFor(body,ua,group);
   if(!task)return {};
   const session={id:match[1]||newSessionId(),resumed:!!match[1]};
-  let p;
+  let p,question='',photo=false;
   try {
-    const {messages:asked,photo}=prepareInput(body,task);
+    const {messages:asked,photo:image}=prepareInput(body,task);
+    question=asked.at(-1).content;photo=!!image;
     await init();
     p=await locked('account',readyProfile);
-    if(photo)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
+    if(image)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
     const rows=await pruneHistory();
     const prior=rows.find(h=>h.id===session.id && (h.mode===task.mode || (task.mode==='chat'&&h.mode==='vision')) && h.epoch===p.epoch && h.model===p.model);
-    if(task.mode==='vision'&&!photo&&!prior&&!asked.some(m=>m.role==='assistant')){
+    if(task.mode==='vision'&&!image&&!prior&&!asked.some(m=>m.role==='assistant')){
       throw new Known('未收到可以识别的图片，请重新拍照并选择「询问」。');
     }
-    if(session.resumed && !photo && task.mode==='chat' && !prior && !asked.some(m=>m.role==='assistant')){
+    if(session.resumed && !image && task.mode==='chat' && !prior && !asked.some(m=>m.role==='assistant')){
       asked[0].content='[上次对话记录不可用，请只依据这次内容作答。]\n'+asked[0].content;
     }
     const before=asked.some(m=>m.role==='assistant')?[]:(prior?.messages||[]);
@@ -859,7 +964,7 @@ async function conversation(match) {
     const r=await http(API+'/responses',{access:p.session.access,timeout:27,stream:true,json:{
       model:p.model,store:false,stream:true,
       instructions:prompts[task.mode],
-      input:withImage(input,photo)
+      input:withImage(input,image)
     }});
     need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
     const {text:answer,served,counts}=sseAnswer(r.body);
@@ -877,6 +982,7 @@ async function conversation(match) {
         await save('status',{feature:titles[task.mode],image:!!photo,epoch:p.epoch,model:p.model,served,counts,at:now()});
       }
     } catch { /* A local history write failure must not repeat a successful request. */ }
+    await remember({account:p.key,feature:titles[task.mode],image:photo,model:served||p.model,q:question,a:answer});
     return reply(session,answer,Array.from(asked.at(-1).content.split('\n')[0]).slice(0,20).join(''),task);
   } catch(e) {
     const failure=reason(e);
@@ -886,6 +992,7 @@ async function conversation(match) {
         await save('status',{feature:titles[task.mode],epoch:p.epoch,at:now(),failure});
       }
     }catch { /* The response must still be returned if local storage is full. */ }
+    if(p && question)await remember({account:p.key,feature:titles[task.mode],image:photo,q:question,failure});
     return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
   }
 }
@@ -1022,6 +1129,7 @@ let result;
 try {
   const match=CHAT.exec(url);
   if(match)result=await conversation(match);
+  else if(method==='POST' && url===HOME+'/reset')result=await resetVault();
   else if(url.startsWith(HOME+'/')) {
     await init();
     result=await control();
@@ -1030,7 +1138,8 @@ try {
     result=await locked('account',()=>completeReturn(url));
   } else result={};
 } catch(e) {
-  result=CHAT.test(url)?local('',503):e instanceof Busy?busyPage(e.seconds):errorPage(reason(e));
+  result=CHAT.test(url)?local('',503):e instanceof Busy?busyPage(e.seconds)
+    :e instanceof ArgumentProblem?argumentPage(e):e instanceof Sealed?sealedPage(e):errorPage(reason(e));
 }
 $done(result);
 

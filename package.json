@@ -1,13 +1,13 @@
 {
   "name": "siri-gpt",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Siri Q&A, photo input and writing on iPhone using Shadowrocket and Sign in with ChatGPT",
   "private": true,
   "license": "MIT",
   "engines": { "node": ">=22.2" },
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs && node --test test/plan.test.mjs test/setup.test.mjs test/vision.test.mjs",
+    "test": "node tools/build.mjs && node --test test/plan.test.mjs test/setup.test.mjs test/vision.test.mjs test/argument.test.mjs",
     "test:browser": "node tools/build.mjs && node test/panel.browser.cjs"
   }
 }
