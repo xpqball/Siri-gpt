@@ -24,7 +24,7 @@ function simulate({origin=HOME, crypto=webcrypto, clipboard=true}={}) {
 }
 
 test('public package never contains a fixed pairing seed or a real account',()=>{
-  for(const artifact of [install,offline,code,read('Setup.js'),read('START-HERE.txt')]) {
+  for(const artifact of [install,offline,code,read('Setup.js'),read('template.txt')]) {
     assert(!/argument=[0-9a-f]{64}|sk-[A-Za-z0-9_-]{25,}|-----BEGIN [^\\n]*PRIVATE KEY-----|[?&]code=[a-z0-9]{16}/i.test(artifact));
   }
   assert.equal(parseRules(install).length,1);
@@ -99,4 +99,13 @@ test('an independently generated module can authorize, select, chat and revoke u
   assert.equal((await p.post('logout',{profile:p.profile})).status,303);
   assert.equal(p.calls.at(-1).url,AUTH+'/api/accounts/oauth/revoke');
   assert.doesNotMatch((await p.home()).body,/使用 ChatGPT 套餐<\/h1>/);
+});
+test('the public module and generated private module use the correct pinned HTTPS scripts',()=>{
+  const pins=JSON.parse(readFileSync(new URL('../pins.json',import.meta.url),'utf8'));
+  const host='https://raw.githubusercontent.com/xpqball/Siri-gpt/';
+  assert.equal(parseRules(install)[0]['script-path'],host+pins.setup+'/dist/Setup.js');
+  for(const h of parseRules(template))assert.equal(h['script-path'],host+pins.runtime+'/dist/Siri-gpt.js');
+  assert.doesNotMatch(install+template,/script-path=Script\/|script-path=http:\/\/|\/main\//);
+  assert(!read('Setup.js').includes('$persistentStore'));
+  assert(!read('Setup.js').includes('$httpClient'));
 });
