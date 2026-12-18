@@ -33,24 +33,27 @@ function sseAnswer(data) {
   need(done && (finalText||joined).trim(),interrupted);
   return {text:(finalText||joined).trim(),served,counts};
 }
-// A readable log for the local panel only: text, never images, newest last.
-const LOG_SIZE=20;
+// One encrypted log serves both the panel and short follow-ups: text only,
+// never images, newest last. Follow-ups only reuse entries of the same Siri
+// session, account login and model from the last 10 minutes.
+const LOG_SIZE=20,LOG_BYTES=60000,FOLLOW_UP=600;
 const clip=(v,n)=>{const a=Array.from(String(v));return a.length>n?a.slice(0,n).join('')+'…':a.join('');};
+const readLog=async()=>(await read('log',[])).filter(r=>r && typeof r.q==='string');
 async function remember(entry) {
   try {
-    const rows=(await read('log',[])).filter(r=>r && typeof r.q==='string');
-    rows.push({...entry,q:clip(entry.q,1500),a:clip(entry.a,4000),at:now()});
-    await save('log',rows.slice(-LOG_SIZE));
+    const rows=await readLog();
+    rows.push({...entry,q:clip(entry.q,4000),a:entry.a===undefined?undefined:clip(entry.a,8000),at:now()});
+    let keep=rows.slice(-LOG_SIZE);
+    while(keep.length>1 && utf(JSON.stringify(keep)).length>LOG_BYTES)keep=keep.slice(1);
+    await save('log',keep);
   } catch { /* The log is a convenience; it must never block a reply. */ }
 }
-async function pruneHistory() {
-  const rows=await read('history',[]);
-  const live=rows.filter(h=>h.until>now());
-  if(live.length!==rows.length){
-    if(live.length)await save('history',live);
-    else erase('history');
-  }
-  return live;
+function followUp(rows,session,task,p) {
+  const same=rows.filter(r=>r.id===session.id && !r.failure && typeof r.a==='string' && r.at>now()-FOLLOW_UP
+    && r.epoch===p.epoch && r.model===p.model && (r.mode===task.mode || (task.mode==='chat'&&r.mode==='vision')));
+  const messages=same.flatMap(r=>[{role:'user',content:(r.image?photoNote+'\n':'')+r.q},{role:'assistant',content:r.a}]).slice(-8);
+  while(messages.length && (messages[0].role!=='user'||messages.reduce((n,m)=>n+m.content.length,0)>12000))messages.shift();
+  return messages;
 }
 function reply(session,answer,title,task,failed=false) {
   const body=formattedAnswer(session,answer,title,task,failed);
@@ -73,15 +76,15 @@ async function conversation(match) {
     await init();
     p=await locked('account',readyProfile);
     if(image)need(p.models.find(m=>m.slug===p.model)?.image!==false,'当前模型只接受文字。请在本机面板选择可识图的模型。');
-    const rows=await pruneHistory();
-    const prior=rows.find(h=>h.id===session.id && (h.mode===task.mode || (task.mode==='chat'&&h.mode==='vision')) && h.epoch===p.epoch && h.model===p.model);
-    if(task.mode==='vision'&&!image&&!prior&&!asked.some(m=>m.role==='assistant')){
+    const prior=followUp(await readLog(),session,task,p);
+    const fresh=!asked.some(m=>m.role==='assistant');
+    if(task.mode==='vision'&&!image&&!prior.length&&fresh){
       throw new Known('未收到可以识别的图片，请重新拍照并选择「询问」。');
     }
-    if(session.resumed && !image && task.mode==='chat' && !prior && !asked.some(m=>m.role==='assistant')){
+    if(session.resumed && !image && task.mode==='chat' && !prior.length && fresh){
       asked[0].content='[上次对话记录不可用，请只依据这次内容作答。]\n'+asked[0].content;
     }
-    const before=asked.some(m=>m.role==='assistant')?[]:(prior?.messages||[]);
+    const before=fresh?prior:[];
     const input=before.concat(asked);
     const r=await http(API+'/responses',{access:p.session.access,timeout:27,stream:true,json:{
       model:p.model,store:false,stream:true,
@@ -91,30 +94,16 @@ async function conversation(match) {
     need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
     const {text:answer,served,counts}=sseAnswer(r.body);
     need(answer.length<=50000,'回答太长，请换一个简短的问题。');
-    // Never store the multimodal API payload. Keep text only for a short follow-up.
-    if(photo)input.at(-1).content=photoNote+'\n'+input.at(-1).content;
-    const keep=[...input,{role:'assistant',content:answer}].slice(-8);
-    while(keep.length && (keep[0].role!=='user'||keep.reduce((n,m)=>n+m.content.length,0)>12000))keep.shift();
-    try {
-      const current=chosen(await accounts());
-      if(current?.session && current.epoch===p.epoch && current.model===p.model) {
-        const next=(await pruneHistory()).filter(h=>h.id!==session.id && h.epoch===p.epoch);
-        if(keep.length)next.push({mode:task.mode,epoch:p.epoch,id:session.id,until:now()+600,model:p.model,messages:keep});
-        await save('history',next.slice(-3));
-        await save('status',{feature:titles[task.mode],image:!!photo,epoch:p.epoch,model:p.model,served,counts,at:now()});
-      }
-    } catch { /* A local history write failure must not repeat a successful request. */ }
-    await remember({account:p.key,feature:titles[task.mode],image:photo,model:served||p.model,q:question,a:answer});
+    // Never store the multimodal API payload; the log keeps the question text only.
+    await remember({account:p.key,id:session.id,mode:task.mode,epoch:p.epoch,feature:titles[task.mode],image:photo,
+      model:p.model,served,counts,q:question,a:answer});
     return reply(session,answer,Array.from(asked.at(-1).content.split('\n')[0]).slice(0,20).join(''),task);
   } catch(e) {
     const failure=reason(e);
-    if(p)try {
-      const active=chosen(await accounts());
-      if(active?.epoch===p.epoch && active?.model===p.model){
-        await save('status',{feature:titles[task.mode],epoch:p.epoch,at:now(),failure});
-      }
-    }catch { /* The response must still be returned if local storage is full. */ }
-    if(p && question)await remember({account:p.key,feature:titles[task.mode],image:photo,q:question,failure});
+    if(p && question)await remember({account:p.key,id:session.id,mode:task.mode,epoch:p.epoch,feature:titles[task.mode],image:photo,
+      model:p.model,q:question,failure});
+    // Siri reads this aloud: setup problems get one short line, details stay in the panel.
+    if(e instanceof ArgumentProblem || e instanceof Sealed)return reply(session,'Siri-gpt 设置有问题，请在 Safari 打开 siri-gpt.test 查看。','Siri-gpt',task,true);
     return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
   }
 }

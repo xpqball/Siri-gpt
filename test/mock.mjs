@@ -5,8 +5,9 @@ import {randomBytes,createHash,generateKeyPairSync,sign,webcrypto} from 'node:cr
 import assert from 'node:assert/strict';
 
 const read = f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
-export const template=read('dist/template.txt');
-export const moduleText=template.replaceAll('__LOCAL_PART__',randomBytes(32).toString('hex'));
+export const template=read('dist/Siri-gpt.sgmodule');
+export const pairing=randomBytes(32).toString('hex');
+export const moduleText=template.replaceAll('{{{配对参数}}}',pairing);
 export const parseRules = text => text.split('\n').filter(l=>l.includes('type=http-request')).map(l=>{
   const args=l.slice(l.indexOf('type=')).split(',');
   return Object.fromEntries(args.map(t=>[t.slice(0,t.indexOf('=')),t.slice(t.indexOf('=')+1)]));
@@ -16,9 +17,6 @@ const paths=[...new Set(hooks.map(h=>h['script-path']))];
 assert.equal(paths.length,1);
 assert.match(paths[0],/^https:\/\/raw\.githubusercontent\.com\/xpqball\/Siri-gpt\/[0-9a-f]{40}\/dist\/Siri-gpt\.js$/);
 export const code=read('dist/Siri-gpt.js');
-const setupURL=parseRules(read('dist/Siri-gpt.sgmodule'))[0]['script-path'];
-assert.match(setupURL,/^https:\/\/raw\.githubusercontent\.com\/xpqball\/Siri-gpt\/[0-9a-f]{40}\/dist\/Setup\.js$/);
-const setupJs=new Script(read('dist/Setup.js'));
 const js=new Script(process.env.SIRI_GPT_TEST_DEBUG?code.replace('result=CHAT.test(url)?','if(!(e instanceof Known))throw e;result=CHAT.test(url)?'):code,{filename:paths[0]});
 export const HOME='https://siri-gpt.test', AUTH='https://auth.openai.com', API='https://api.openai.com/v1';
 export const CALLBACK='http://127.0.0.1:53761/auth/callback', Q='https://prod-yabuli.qianwen.com/v1/sessions/';
@@ -78,9 +76,8 @@ export class Phone {
       crypto:webcrypto,TextEncoder,TextDecoder,atob,btoa,Date:SimDate,
       ...this.runtime
     };
-    const worker=hook[0]['script-path']===setupURL?setupJs:js;
-    assert([setupURL,paths[0]].includes(hook[0]['script-path']));
-    await worker.runInNewContext(vars,{timeout:3000,contextCodeGeneration:{strings:false,wasm:false}});
+    assert.equal(hook[0]['script-path'],paths[0]);
+    await js.runInNewContext(vars,{timeout:3000,contextCodeGeneration:{strings:false,wasm:false}});
     assert.equal(done.length,1);
     assert(!JSON.stringify(done).includes('dummy-credential'));
     return done[0].response;

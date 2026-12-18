@@ -102,10 +102,9 @@ async function finishLogin(callback) {
   }
   let profile=box.list.find(p=>p.client===client);
   need(!profile||profile.sub===c.sub,'账号身份不一致，未替换已有授权。');
-  if(!profile) {
-    profile={key:uuid(),client,sub:c.sub,model:'',models:[]};
-    box.list.push(profile);
-  }
+  if(!profile)profile={key:uuid(),client,sub:c.sub,model:'',models:[]};
+  // One account per installation: a new login replaces any other stored profile.
+  box.list=[profile];
   const email=typeof c.email==='string'?c.email:'';
   profile.label=(email.includes('@')?email.slice(0,1)+'•••@'+email.split('@').pop().slice(0,50):'ChatGPT')+' · '+profile.key.slice(0,5);
   profile.session={...live,id:res.value.id_token};
@@ -114,7 +113,6 @@ async function finishLogin(callback) {
   box.active=profile.key;
   await save('accounts',box);
   await save('pending',null);
-  erase('history');
   return profile;
 }
 async function activeAccess() {
@@ -127,7 +125,6 @@ async function activeAccess() {
       if(r.value?.error==='invalid_grant' || r.status===401) {
         delete p.session;
         await save('accounts',box);
-        erase('history');
         throw new Known('授权已失效，请在本机面板重新登录。');
       }
       throw new Known('授权续期暂时失败，请稍后重试。');
@@ -158,11 +155,9 @@ async function catalog(profile) {
   need(models.length,'该授权未返回可选模型，请检查 ChatGPT 套餐使用权限。');
   const box=await accounts(),selected=chosen(box);
   need(selected?.key===p.key,'账号已切换，请重试。');
-  const previous=selected.model;
   selected.models=models;
   if(!models.some(m=>m.slug===selected.model)) selected.model=(models.find(m=>m.image===true)||models[0]).slug;
   await save('accounts',box);
-  if(previous && selected.model!==previous){erase('history');erase('status');}
   return selected;
 }
 async function readyProfile(){
@@ -176,7 +171,7 @@ async function signOut(box,p) {
   const active=box.active===p.key;
   if(active)box.active='';
   await save('accounts',box);
-  if(active){erase('history');erase('status');erase('pending');erase('log');}
+  if(active){erase('pending');erase('log');}
   if(!refresh)return true;
   for(const pause of [0,400]) {
     try {

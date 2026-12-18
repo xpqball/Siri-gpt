@@ -70,7 +70,7 @@ class ArgumentProblem extends Known {
 class Sealed extends Known {
   constructor(kind,message) { super(message); this.kind=kind; }
 }
-const PAIRING_HELP='正式模块三条脚本规则末尾的 argument= 后面应是同一串 64 位参数，只含数字和小写字母 a～f，不加引号、空格或其他文字。';
+const PAIRING_HELP='配对参数是 64 位数字和小写字母 a～f，不加引号、空格或其他文字。在小火箭「配置 → 模块」点 Siri-gpt 模块，选「编辑参数」，填在「配对参数」里。';
 function argumentFacts(text) {
   const facts=['共 '+text.length+' 个字符'];
   if(text!==text.trim())facts.push('首尾有空格或换行');
@@ -93,7 +93,7 @@ function pairingSecret(raw) {
   else if(typeof raw==='object')texts=Object.values(raw).filter(v=>typeof v==='string'||typeof v==='number').map(String);
   else throw new ArgumentProblem('format','参数格式异常：脚本收到的参数类型是 '+typeof raw+'，不是文字。'+PAIRING_HELP);
   if(!texts.some(t=>t.trim()))throw missing('小火箭传来的配对参数是空的。');
-  if(texts.every(t=>/^\s*\{\{\{[^}]*\}\}\}\s*$/.test(t)))throw missing('模块参数还没有填写。');
+  if(texts.every(t=>/^\s*(?:\{\{\{[^}]*\}\}\}|未填写)\s*$/.test(t)))throw missing('还没有填写配对参数。');
   const found=new Set();
   for(let t of texts) {
     t=t.replace(/[\u200b-\u200d\u2060\ufeff]/g,'');
@@ -106,11 +106,12 @@ function pairingSecret(raw) {
     :/[\u3400-\u9fff]/.test(texts.join(''))?'参数里还是中文占位文字，没有换成生成的配对参数。':'';
   throw new ArgumentProblem('format','参数格式异常：脚本收到了参数，但没有找到有效的配对参数（'+facts+'）。'+hint+PAIRING_HELP);
 }
+// status and history are records of 0.2.x; kept here so they are checked and cleared.
 const RECORDS=['accounts','pending','status','history','log'];
 async function opens(name) {
   try { await read(name); return true; } catch { return false; }
 }
-const MISMATCH='旧授权无法解密：配对参数格式正确，但和这台手机保存授权时用的参数不同（通常是重新生成了专用模块）。可以把原专用模块的 argument= 恢复到三条规则中，也可以清除旧授权后重新登录 ChatGPT。';
+const MISMATCH='旧授权无法解密：配对参数格式正确，但和这台手机保存授权时用的参数不同。可以在模块的「编辑参数」里填回原来的参数，也可以清除旧授权后重新登录 ChatGPT。';
 async function init() {
   need(cryptoApi.getRandomValues && typeof TextEncoder==='function' && typeof TextDecoder==='function'
     && typeof btoa==='function' && typeof atob==='function',
@@ -129,6 +130,8 @@ async function init() {
     if(prior && !(await opens(prior)))throw new Sealed('mismatch',MISMATCH);
     await save('check',{v:1});
   }
+  // 0.2.x kept a separate status card and follow-up history; both now live in the log.
+  for(const n of ['status','history'])if(getRaw(n))erase(n);
 }
 // Bind the encrypted record to its purpose. A fresh IV is generated on every write.
 async function save(name,value) {

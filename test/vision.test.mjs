@@ -25,7 +25,7 @@ test('single photo without caption uses user input_image and receives vision env
   assert.equal(body.input[0].role,'user');
   assert.equal(body.input[0].content[0].type,'input_text');
   assert.deepEqual(body.input[0].content[1],{type:'input_image',image_url:url});
-  assert.match((await p.home()).body,/视觉智能 · 已提交图片/);
+  assert.match((await p.home()).body,/视觉智能 · 含图片/);
   assert(![...p.store.values()].some(x=>x.includes(url)));
   await p.chat(camera([{type:'text',text:'还有什么？'}]),answer(result).id,agent);
   const history=JSON.stringify(requests(p)[1].input);

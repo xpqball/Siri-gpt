@@ -2,49 +2,38 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 async function check(){
-  const {Phone,AUTH,HOME,CALLBACK,answer,complete,parseRules}=await import(pathToFileURL(path.resolve('test/mock.mjs')).href);
+  const {Phone,AUTH,HOME,CALLBACK,answer,complete,parseRules,template}=await import(pathToFileURL(path.resolve('test/mock.mjs')).href);
   const browser=await chromium.launch({
     executablePath:process.env.SIRI_GPT_CHROME||undefined,
     headless:true,args:['--disable-background-networking','--disable-sync','--disable-component-update']
   });
   try {
+    // A fresh install: Shadowrocket passes the unfilled default, the panel offers a generated argument.
     const paired=[];
-    for(const clip of [true,false]){
-      const ctx=await browser.newContext({viewport:{width:clip?390:320,height:844},offline:true});
-      const p=new Phone();
-      p.rules=parseRules(fs.readFileSync('dist/Siri-gpt.sgmodule','utf8'));
+    for(const width of [390,320]){
+      const ctx=await browser.newContext({viewport:{width,height:844},offline:true});
+      const p=new Phone();p.argument='未填写';
       const errors=[];
       try {
         const page=await ctx.newPage();
         page.setDefaultTimeout(5000);
         page.on('pageerror',()=>errors.push('Page exception'));
-        await page.addInitScript(allow=>{
-          Object.defineProperty(navigator,'clipboard',{value:allow?{writeText:async v=>{window.stub=v;}}:undefined});
-        },clip);
         await ctx.route('**/*',async r=>{
           const u=r.request().url();
           if(!u.startsWith(HOME+'/')){errors.push('Non-local request');return r.abort();}
           return r.fulfill(await p.invoke(u));
         });
         await page.goto(HOME+'/');
-        if(process.env.SIRI_GPT_SHOTS && clip)await page.screenshot({path:path.join(process.env.SIRI_GPT_SHOTS,'setup-empty.png'),fullPage:true});
-        await page.locator('#copy').click();
-        const data=await page.locator('#result').inputValue();
-        const rules=parseRules(data);
-        assert.equal(rules.length,3);
-        assert(rules.every(r=>r.argument===rules[0].argument));
-        if(clip)assert(data===await page.evaluate(()=>window.stub));
-        else assert(await page.locator('#result').isVisible());
-        await page.locator('#copy').click();
-        assert(data===await page.locator('#result').inputValue());
+        if(process.env.SIRI_GPT_SHOTS && width===390)await page.screenshot({path:path.join(process.env.SIRI_GPT_SHOTS,'pairing.png'),fullPage:true});
+        const value=await page.locator('input[aria-label="新生成的配对参数"]').inputValue();
+        assert.match(value,/^[0-9a-f]{64}$/);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-        assert.equal(p.calls.length,0);
+        assert.equal(p.calls.length,0);assert.equal(p.store.size,0);
         assert.deepEqual(errors,[]);
-        paired.push(rules);
-        console.log('Offline browser passed: setup '+(clip?'copy':'manual'));
+        paired.push(parseRules(template.replaceAll('{{{配对参数}}}',value)));
+        console.log('Offline browser passed: pairing '+width);
       } finally {await ctx.close();}
     }
     assert(paired[0][0].argument!==paired[1][0].argument);
@@ -94,7 +83,7 @@ async function check(){
           return popup;
         };
         const paste=async()=>{
-          await at('details summary');await page.locator('details summary').first().click();
+          await at('input[name=callback]');
           const input=page.locator('input[name=callback]');
           await input.fill(mode==='full'?p.callback:p.callback.slice(7));
           assert(await input.evaluate(e=>e.checkValidity()));
@@ -113,7 +102,7 @@ async function check(){
             await at('article[role="status"]');
             assert.equal(p.calls.length,0);assert.equal(posts,1);
             p.now+=61000;
-            await at('details summary');
+            await at('input[name=callback]');
             assert.equal(posts,1);assert.equal(p.calls.length,0);
             await paste();
           }else if(mode==='invalid_grant'){
@@ -133,8 +122,8 @@ async function check(){
         p.output=complete('Simulated').replace('"status":"completed"','"status":"completed","model":"test-fast-1","usage":{"input_tokens":10,"output_tokens":3}');
         assert.equal(answer(await p.chat()).text,'Simulated');
         await page.goto(HOME+'/');await overflow();
-        const status=await page.locator('aside').innerText();
-        assert.match(status,/test-fast-1/);assert.match(status,/10 tokens/);
+        const status=await page.locator('.log section').first().innerText();
+        assert.match(status,/test-fast → test-fast-1/);assert.match(status,/输入 10 \/ 输出 3 tokens/);assert.match(status,/Simulated/);
         assert.equal(p.calls.filter(c=>c.url.endsWith('/token')).length,mode==='invalid_grant'?2:1);
         if(process.env.SIRI_GPT_SHOTS && mode==='bare')await page.screenshot({path:path.join(process.env.SIRI_GPT_SHOTS,'demo-model.png'),fullPage:true});
         assert.deepEqual(errors,[]);

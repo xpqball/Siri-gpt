@@ -49,7 +49,7 @@ test('separate host, PKCE challenge, state and nonce; reauth uses issued client'
 });
 test('local callback fallback, model catalog and compact dashboard',async()=>{
   const p=new Phone();await p.begin();
-  assert.match((await p.home()).body,/本机回调没有自动打开/);
+  assert.match((await p.home()).body,/粘贴返回地址/);
   assert.equal((await p.post('finish',{callback:p.callback})).status,303);
   const panel=await p.home();
   assert.match(panel.body,/Test fast/);
@@ -105,7 +105,7 @@ test('legacy unfinished lock expires after 60 seconds and no request is replayed
   p.store.set('Siri-gpt.v1.lock.account',JSON.stringify({nonce:'legacy',until:Math.floor(p.now/1000)+60}));
   assert.match((await p.home()).body,/正在处理账号请求/);
   p.now+=61000;
-  assert.match((await p.home()).body,/等待本机授权返回/);
+  assert.match((await p.home()).body,/粘贴返回地址/);
   assert.equal(p.calls.length,0);
   assert.equal((await p.post('finish',{callback:p.callback})).status,303);
   assert.equal(p.store.get('Siri-gpt.v1.lock.account'),'null');
@@ -147,14 +147,12 @@ test('panel distinguishes selected and returned model, and reports only valid to
   p.output=complete('one').replace('"status":"completed"','"status":"completed","model":"test-gpt-build","usage":{"input_tokens":421,"output_tokens":73}');
   await p.chat();
   const body=(await p.home()).body;
-  assert.match(body,/请求模型 <code>test-gpt<\/code>/);
-  assert.match(body,/服务返回的型号 <code>test-gpt-build<\/code>/);
-  assert.match(body,/输入 421 tokens · 输出 73 tokens/);
+  assert.match(body,/test-gpt → test-gpt-build · 输入 421 \/ 输出 73 tokens/);
   p.output=complete('two').replace('"status":"completed"','"status":"completed","model":"<b>","usage":{"input_tokens":-1,"output_tokens":55}');
   await p.chat();
-  const next=(await p.home()).body.match(/<aside[\s\S]*?<\/aside>/)[0];
-  assert.match(next,/服务返回的型号 未提供/);
-  assert.doesNotMatch(next,/test-gpt-build|421 tokens|55 tokens/);
+  const next=(await p.home()).body.match(/<section>[\s\S]*?<\/section>/)[0];
+  assert.match(next,/· test-gpt<\/small>/);
+  assert.doesNotMatch(next,/test-gpt-build|421|55 tokens|&lt;b&gt;/);
 });
 test('cross-origin submissions and bad state rejected before exchange',async()=>{
   const p=new Phone();await p.begin();
@@ -270,7 +268,7 @@ test('selected model, no Qwen credentials, no storage API, no model API key',asy
   assert.equal(payload.stream,true);
   assert.deepEqual(payload.input,[{role:'user',content:'什么是惯性？'}]);
   assert(!JSON.stringify(call).match(/QWEN_TEST_AUTH|QWEN_TEST_COOKIE|FAKE_SERIAL/));
-  assert.match((await p.home()).body,/上次成功调用/);
+  assert.match((await p.home()).body,/最近问答（1）/);
 });
 test('follow-up, Unicode, isolated sessions, and context expiration',async()=>{
   const p=new Phone();await p.authorize();
@@ -332,7 +330,9 @@ test('interrupted, failed, and quota-limited events never become success',async(
   }
   p.output=partial+'data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}\n\n';
   assert.match(answer(await p.chat()).text,/上限/);
-  assert.doesNotMatch((await p.home()).body,/上次成功调用/);
+  const log=(await p.home()).body;
+  assert.match(log,/最近问答（4）/);
+  assert.doesNotMatch(log,/<b>答<\/b>|incomplete-text/);
 });
 test('HTTP errors, redirects, and timeout never resend to other destinations',async()=>{
   const p=new Phone();await p.authorize();
@@ -368,15 +368,18 @@ test('failed remote revocation still logs out locally',async()=>{
   assert.match((await p.post('logout',{profile:p.profile})).body,/远程撤销未确认/);
   assert.match(answer(await p.chat()).text,/siri-gpt.test/);
 });
-test('two accounts keep separate registration and context',async()=>{
+test('a second account replaces the first, without its context or a switch option',async()=>{
   const p=new Phone();await p.authorize();const a=p.profile;
   const old=answer(await p.chat());
   p.client='oaiapp_mock_second';p.claims={sub:'second-user'};
   await p.authorize();
+  assert.notEqual(p.profile,a);
   await p.chat('继续',old.id);
   assert.equal(JSON.parse(sends(p).at(-1).body).input.length,1);
-  assert.equal((await p.post('switch',{profile:a})).status,303);
-  await p.home();assert.equal(p.profile,a);
+  const view=(await p.home()).body;
+  assert.doesNotMatch(view,/切换到这个账号|添加账号/);
+  assert.equal(view.match(/name="profile" value="([^"]+)"/g).every(x=>x.includes(p.profile)),true);
+  assert.equal((await p.post('switch',{profile:a})).status,200);
 });
 test('first question recovers a missing catalog with no second sign-in or duplicate inference',async()=>{
   const p=new Phone(),fixture=p.fixture.bind(p);
@@ -394,7 +397,7 @@ test('no-op save keeps follow-up, changing model discards stale result and conte
   await p.chat('接着说',old.id);
   assert.equal(JSON.parse(sends(p).at(-1).body).input.length,3);
   await p.post('model',{profile:p.profile,model:'test-fast'});
-  assert.doesNotMatch((await p.home()).body,/上次成功调用/);
+  assert.match((await p.home()).body,/最近问答（2）/);
   await p.chat('请解释',old.id);
   assert.equal(JSON.parse(sends(p).at(-1).body).input.length,1);
 });
@@ -403,15 +406,14 @@ test('a failed request replaces the old success without leaking user or upstream
   p.httpStatus=429;p.output='sensitive-output';
   await p.chat('private-input');
   const view=(await p.home()).body;
-  const card=view.match(/<aside[\s\S]*?<\/aside>/)[0];
-  assert.match(card,/最近调用未完成/);assert.match(card,/上限/);
-  assert.doesNotMatch(card,/上次成功调用|private-input|sensitive-output/);
-  // The local question log shows the question and the failure, never the upstream body.
-  assert.match(view,/<b>问<\/b> private-input<\/p><p class="fail"><b>未完成<\/b>/);
+  // The newest entry shows the question and the failure, never the upstream body.
+  const newest=view.match(/<section>[\s\S]*?<\/section>/)[0];
+  assert.match(newest,/<b>问<\/b> private-input<\/p><p class="fail"><b>未完成<\/b>[^<]*上限/);
   assert.doesNotMatch(view,/sensitive-output/);
   await p.post('clear',{profile:p.profile});
   const cleared=(await p.home()).body;
-  assert.doesNotMatch(cleared,/最近调用未完成|最近问答|private-input/);
+  assert.doesNotMatch(cleared,/最近问答|private-input/);
+  assert.match(cleared,/等待首次调用/);
 });
 test('only completed answers have ChatGPT in the summary, leaving text clean',async()=>{
   const p=new Phone();await p.authorize();p.output=complete('例子。');

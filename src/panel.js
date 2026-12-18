@@ -35,13 +35,20 @@ function busyPage(seconds) {
 const errorPage = msg => local(page('<article><h2>未完成操作</h2><p>'+esc(msg)+'</p><a class="button" href="'+HOME+'/">回到本机面板</a></article>'));
 // Shows only the kind of problem and character classes, never the pairing argument.
 function argumentPage(e) {
-  return local(page('<article class="warning"><h2>'+(e.kind==='missing'?'参数缺失':'参数格式异常')+'</h2><p>'+esc(e.message)+'</p>'+
-    '<small>本页只显示参数的长度和字符类型，不显示参数本身。请勿把模块内容发给别人。</small>'+
-    '<a class="button" href="'+HOME+'/">改好后重新检查</a></article>'));
+  let html='<article class="warning"><h2>'+(e.kind==='missing'?'参数缺失':'参数格式异常')+'</h2><p>'+esc(e.message)+'</p>'+
+    '<small>本页只显示参数的长度和字符类型，不显示你填写的参数。</small></article>';
+  if(e.kind==='missing') {
+    // Generated on this phone for this page only; nothing is stored until the user saves it in Shadowrocket.
+    const fresh=Array.from(rng(32),b=>b.toString(16).padStart(2,'0')).join('');
+    html+='<article><h2>还没有配对参数</h2><p>下面是刚在这台手机上生成的一串。点一下输入框，全选并复制，然后回到小火箭：「配置 → 模块」点 Siri-gpt 模块 →「编辑参数」→ 粘贴到「配对参数」，保存并重新连接。</p>'+
+      '<input readonly aria-label="新生成的配对参数" value="'+fresh+'" spellcheck="false" autocorrect="off" autocapitalize="off">'+
+      '<small>'+(RECORDS.some(getRaw)?'这台手机登录过。填原来的参数可以保留登录，用新参数需要重新登录。':'只保存在你的小火箭里，不要发给别人。刷新本页会生成另一串，用哪一串都可以。')+'</small></article>';
+  }
+  return local(page(html+'<a class="button" href="'+HOME+'/">填好后重新检查</a>'));
 }
 function sealedPage(e) {
   return local(page('<article><h2>'+(e.kind==='mismatch'?'旧授权无法解密':'本机记录无法读取')+'</h2><p>'+esc(e.message)+'</p>'+
-    '<a class="button" href="'+HOME+'/">恢复原模块后重新检查</a>'+
+    '<a class="button" href="'+HOME+'/">填回原参数后重新检查</a>'+
     '<details><summary>清除旧授权，重新登录</summary><small>只清除本机保存的账号、授权和追问记录，不影响证书和模块。旧授权无法从这里远程撤销，请到 ChatGPT 设置的已连接应用中断开旧的 Siri-gpt。</small>'+
     action('reset','清除旧授权并重新登录','','danger')+'</details></article>'));
 }
@@ -73,32 +80,25 @@ const manage = '<a href="'+USAGE+'" rel="noreferrer noopener" target="_blank">�
 function modelCaption(m){
   return m.name+(m.image===true?' · 可识图':m.image===false?' · 仅文字':'');
 }
-function statusCard(recent){
-  if(!recent)return '<aside><b>等待首次调用</b><p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」</p><small>系统仍显示「问千问」。收到 GPT 回复后，刷新这里即可核对模型。</small></aside>';
-  const label=esc(recent.feature||'Siri 问答')+(recent.image?' · 已提交图片':'');
-  const stamp=esc(new Date(recent.at*1000).toLocaleString('zh-CN'));
-  let html='<aside'+(recent.failure?' class="warning"':'')+'><b>'+(recent.failure?'最近调用未完成':'上次成功调用')+'</b><small>'+stamp+'</small><p>'+label+'</p>';
-  if(recent.failure)html+='<p>'+esc(recent.failure)+'</p>';
-  else{
-    if(!recent.served || recent.served!==recent.model)html+='<small>请求模型 <code>'+esc(recent.model)+'</code></small>';
-    html+='<p>服务返回的型号 '+(recent.served?'<code>'+esc(recent.served)+'</code>':'未提供')+'</p>';
-    if(recent.counts)html+='<small>输入 '+esc(recent.counts.input)+' tokens · 输出 '+esc(recent.counts.output)+' tokens</small>';
-  }
-  return html+'</aside>';
+function logMeta(r){
+  const bits=[new Date(r.at*1000).toLocaleString('zh-CN'),r.feature||'Siri 问答'];
+  if(r.image)bits.push('含图片');
+  if(r.served && r.served!==r.model)bits.push(r.model+' → '+r.served);
+  else if(r.model)bits.push(r.model);
+  if(r.counts)bits.push('输入 '+r.counts.input+' / 输出 '+r.counts.output+' tokens');
+  return esc(bits.join(' · '));
 }
-function logCard(rows){
-  if(!rows.length)return '';
+function logCard(rows,p){
+  if(!rows.length)return '<aside><b>等待首次调用</b><p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」</p><small>系统仍显示「问千问」。收到回复后刷新这里，就能看到问题和回答。</small></aside>';
   let html='<details class="log" open><summary>最近问答（'+rows.length+'）</summary>';
   for(const r of rows.slice().reverse()){
-    html+='<section><small>'+esc(new Date(r.at*1000).toLocaleString('zh-CN'))+' · '+esc(r.feature||'Siri 问答')+(r.image?' · 含图片':'')+(r.model?' · '+esc(r.model):'')+'</small>'+
-      '<p><b>问</b> '+esc(r.q)+'</p>'+
+    html+='<section><small>'+logMeta(r)+'</small><p><b>问</b> '+esc(r.q)+'</p>'+
       (r.failure?'<p class="fail"><b>未完成</b> '+esc(r.failure)+'</p>':'<p><b>答</b> '+esc(r.a||'')+'</p>')+'</section>';
   }
-  return html+action('clear','清除问答记录',hidden(rows[0].account))+'</details>';
+  return html+action('clear','清除问答记录',hidden(p.key))+'</details>';
 }
 async function workspace(p){
   const model=p.models.find(m=>m.slug===p.model),profile=hidden(p.key);
-  const rec=await read('status');
   const refresh=action('catalog','刷新可用模型',profile);
   let html='<article><small>已授权使用 ChatGPT 套餐</small>';
   if(!model)return html+'<h2>还没有可用模型</h2><p>请刷新模型列表，无需重复登录。</p>'+refresh+'</article>';
@@ -108,14 +108,13 @@ async function workspace(p){
   html+='<details class="models"><summary>'+(others.length?'切换模型':'模型管理')+'</summary>';
   for(const m of others)html+=action('model',modelCaption(m),profile+'<input type="hidden" name="model" value="'+esc(m.slug)+'">','choice');
   html+=refresh+'</details>';
-  html+=statusCard(rec?.epoch===p.epoch?rec:null);
-  html+=logCard((await read('log',[])).filter(r=>r?.account===p.key));
+  html+=logCard((await readLog()).filter(r=>r.account===p.key),p);
   return html+'<nav><a href="/">刷新状态</a>'+manage+'</nav></article>';
 }
 async function dashboard() {
   const remaining=lockRemaining('account');
   if(remaining)return busyPage(remaining);
-  const box=await accounts(),p=chosen(box),pending=await read('pending');
+  const box=await accounts(),p=chosen(box)||box.list[0],pending=await read('pending');
   const waiting=pending?.state && pending.until>now();
   const retry=!waiting && clientOK(pending?.client);
   let out='';
@@ -124,16 +123,15 @@ async function dashboard() {
     out+='<article><small>Siri 问答 · 识图 · 撰写</small><h1>连接 ChatGPT</h1>'+
       '<p>登录后使用套餐内的应用额度或可用点数，可能与 Codex 共用。</p>'+
       '<p>匹配的问题、图片、撰写内容和必要的文字上下文会发送给 OpenAI。请保留系统发送确认并关闭请求记录。</p>'+
-      action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+
-      '<small>仅在 auth.openai.com 登录。若未跳回，请<a href="/">刷新此页</a>查看授权进度。</small></article>';
+      action('login','Continue with ChatGPT',p?hidden(p.key):'','login','target="_blank" rel="noopener"')+
+      '<small>只在 auth.openai.com 登录。登录后会让你把返回地址粘贴回这里。</small></article>';
   }
   if(waiting) {
-    out='<article><h2>等待本机授权返回</h2><p>若 Safari 在 127.0.0.1 提示无法连接，请保留该标签页，展开下方选项。</p>'+
-      '<details><summary>本机回调没有自动打开</summary>'+
-      '<p>点开 Safari 地址栏，全选并复制完整地址。只在 <code>'+HOME+'</code> 粘贴自己本次登录的返回地址。</p>'+
-      '<p>从 <code>'+CALLBACK.slice(7)+'?</code> 开始也可以。保留问号后面的全部内容，省略的 <code>http://</code> 会自动补上。</p>'+
-      '<small>请勿分享或截图，也不要填写密码或令牌。完成后可复制无关文字清空剪贴板中的地址。</small>'+
-      action('finish','完成本机授权','<input name="callback" type="text" inputmode="url" aria-label="本次登录的完整返回地址" placeholder="粘贴完整返回地址" required spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" maxlength="16384">','')+'</details>'+
+    out='<article><small>登录 ChatGPT · 最后一步</small><h1>粘贴返回地址</h1>'+
+      '<p>在 OpenAI 页面登录后，Safari 会跳到 <code>127.0.0.1</code> 并提示无法连接。这是正常的：iPhone 不让小火箭接管这个本机地址，所以需要你手动交回来。</p>'+
+      '<p>点开那个标签页的地址栏，全选并复制完整地址，粘贴到下面。从 <code>'+CALLBACK.slice(7)+'?</code> 开始也可以，问号后面的内容要完整。</p>'+
+      action('finish','完成登录','<input name="callback" type="text" inputmode="url" aria-label="本次登录的完整返回地址" placeholder="粘贴完整返回地址" required spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" maxlength="16384">','')+
+      '<small>地址里有一次性授权码，不要分享或截图。完成后可以复制一段无关文字，覆盖剪贴板。</small>'+
       action('cancel','取消本次登录')+'</article>'+out;
   } else if(retry) {
     const notes={
@@ -149,21 +147,12 @@ async function dashboard() {
       action('login','Continue with ChatGPT',extra,'login','target="_blank" rel="noopener"')+
       action('cancel','放弃本次注册信息')+'</article>'+out;
   }
-  if(box.list.length && !waiting && !retry) {
-    out+='<article class="settings"><details><summary>'+(p?.session?'账号与授权':'使用已有账号')+'</summary>';
-    for(const q of box.list){
-      out+='<p>'+esc(q.label)+(p===q?' · 当前':'')+'</p>';
-      if(!q.session)out+=action('login','Continue with ChatGPT',hidden(q.key),'login','target="_blank" rel="noopener"');
-      else{
-        if(p!==q)out+=action('switch','切换到这个账号',hidden(q.key));
-        out+='<details><summary>管理授权</summary>'+action('login','重新授权',hidden(q.key),'alt','target="_blank" rel="noopener"')+
-          action('logout','撤销并退出此账号',hidden(q.key),'danger')+'</details>';
-      }
-    }
-    if(p?.session)out+='<details><summary>添加账号或工作区</summary>'+action('login','Continue with ChatGPT','','login','target="_blank" rel="noopener"')+'</details>';
-    out+='</details>';
-    if(p?.session)out+='<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容将发给 OpenAI。模块不保存原图。文字追问记录在本机加密，闲置 10 分钟后在下次访问时清理。最近 20 条问答文字也加密保存在本机，供本页查看。停用前请先撤销授权。</small>'+action('clear','清除追问、问答及调用记录',hidden(p.key))+'</details>';
-    out+='</article>';
+  if(p?.session && !waiting && !retry) {
+    out+='<article class="settings"><details><summary>账号与授权</summary><p>'+esc(p.label)+'</p>'+
+      action('login','重新授权',hidden(p.key),'alt','target="_blank" rel="noopener"')+
+      action('logout','撤销并退出',hidden(p.key),'danger')+'</details>'+
+      '<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容会发给 OpenAI。模块不保存原图。最近 20 条问答文字加密保存在这台手机上，只在本页显示；10 分钟内的同一段对话会用它来接着回答。退出时自动清除。停用模块前请先撤销授权。</small>'+
+      action('clear','清除问答记录',hidden(p.key))+'</details></article>';
   }
   return local(page(out));
 }
@@ -174,10 +163,7 @@ async function completeReturn(callback) {
 }
 async function control() {
   const path=url.slice(HOME.length);
-  if(method==='GET' && path==='/') {
-    await pruneHistory();
-    return dashboard();
-  }
+  if(method==='GET' && path==='/')return dashboard();
   if(method==='GET' && path==='/favicon.ico')return local('',204);
   need(method==='POST' && header('origin')===HOME,'只接受从本机设置页提交的操作。');
   const data=parseForm(req.body);
@@ -193,23 +179,15 @@ async function control() {
     if(path==='/logout'){
       const ok=await signOut(box,p);
       if(!ok)return errorPage('已清除本机令牌，但远程撤销未确认。请在 ChatGPT 设置中断开此应用。');
-    } else if(path==='/switch') {
-      if(box.active===p.key)return redirect(HOME+'/');
-      box.active=p.key;
-      p.models=[];
-      await save('accounts',box);
-      erase('history');erase('status');erase('log');
-      await catalog();
     } else {
       need(p.key===box.active,'账号已变化，请刷新。');
       if(path==='/catalog')await catalog();
-      else if(path==='/clear'){erase('history');erase('status');erase('log');}
+      else if(path==='/clear')erase('log');
       else if(path==='/model'){
         need(p.models.some(m=>m.slug===data.model),'请从授权账号的可用模型中选择。');
         if(p.model===data.model)return redirect(HOME+'/');
         p.model=data.model;
         await save('accounts',box);
-        erase('history');erase('status');
       }else return local('',404);
     }
     return redirect(HOME+'/');

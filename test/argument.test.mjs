@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {Phone,answer,hooks} from './mock.mjs';
+import {readFileSync} from 'node:fs';
+import {Phone,answer,hooks,complete} from './mock.mjs';
 
 const seed=hooks[0].argument;
 const shapes={
@@ -66,7 +67,7 @@ test('a different valid argument says the old authorization cannot be decrypted,
   p.argument=randomBytes(32).toString('hex');
   const sealed=await p.home();
   assert.match(sealed.body,/<h2>旧授权无法解密<\/h2>/);
-  assert.match(answer(await p.chat()).text,/旧授权无法解密/);
+  assert.match(answer(await p.chat()).text,/^Siri-gpt 设置有问题，请在 Safari 打开 siri-gpt\.test 查看。$/);
   assert.equal(p.calls.length,before);
   // The original module still works; nothing was overwritten.
   const original=p.argument;delete p.argument;
@@ -104,8 +105,48 @@ test('reset does nothing while the current argument opens every record',async()=
 });
 test('Siri explains a broken argument locally without calling OpenAI',async()=>{
   const p=new Phone();p.argument='你的原配对参数';
-  assert.match(answer(await p.chat()).text,/参数格式异常/);
+  assert.match(answer(await p.chat()).text,/设置有问题/);
   p.argument=undefined;
-  assert.match(answer(await p.chat()).text,/参数缺失/);
+  assert.match(answer(await p.chat()).text,/设置有问题/);
   assert.equal(p.calls.length,0);
+});
+test('the public module asks Shadowrocket for the pairing argument and holds no secret',()=>{
+  const text=readFileSync(new URL('../dist/Siri-gpt.sgmodule',import.meta.url),'utf8');
+  assert.match(text,/^#!arguments=配对参数:未填写$/m);
+  assert.match(text,/^#!arguments-desc=/m);
+  assert.equal(text.split('argument={{{配对参数}}}').length-1,3);
+  assert.doesNotMatch(text,/[0-9a-f]{64}|sk-[A-Za-z0-9_-]{20,}|PRIVATE KEY/);
+});
+test('an unfilled argument offers a freshly generated one and stores nothing',async()=>{
+  const seen=new Set();
+  for(const v of ['未填写','{{{配对参数}}}']) {
+    const p=new Phone();p.argument=v;
+    const r=await p.home();
+    assert.match(r.body,/<h2>参数缺失<\/h2>/);
+    const fresh=r.body.match(/aria-label="新生成的配对参数" value="([0-9a-f]{64})"/)[1];
+    seen.add(fresh);
+    assert.equal(p.store.size,0);
+    p.argument=fresh;
+    assert.match((await p.home()).body,/Continue with ChatGPT/);
+  }
+  assert.equal(seen.size,2);
+});
+test('records left by 0.2.x are cleared once the argument opens the vault',async()=>{
+  const p=new Phone();await p.authorize();
+  p.store.set('Siri-gpt.v1.history','legacy');p.store.set('Siri-gpt.v1.status','legacy');
+  await p.home();
+  assert(!p.store.get('Siri-gpt.v1.history'));assert(!p.store.get('Siri-gpt.v1.status'));
+  assert.match((await p.home()).body,/已授权使用 ChatGPT 套餐/);
+});
+test('the log stays small even with long answers, and short follow-ups still work',async()=>{
+  const p=new Phone();await p.authorize();
+  p.output=complete('长'.repeat(20000));
+  for(let i=0;i<6;i++)await p.chat('问题'+i);
+  assert(p.store.get('Siri-gpt.v1.log').length<120000);
+  p.output=complete('好的。');
+  const first=answer(await p.chat('记住数字七'));
+  await p.chat('刚才的数字是多少',first.id);
+  const sent=JSON.parse(p.calls.filter(c=>c.url.endsWith('/responses')).at(-1).body).input;
+  assert.equal(sent.length,3);
+  assert.match(sent[0].content,/记住数字七/);
 });
