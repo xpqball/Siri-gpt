@@ -12,7 +12,7 @@ const src=f=>read('src/'+f).replaceAll('__VERSION__',version);
 const pins=existsSync(join(root,'pins.json'))?JSON.parse(read('pins.json')):{};
 const url=(rev,name)=>{
   assert.match(rev,/^[0-9a-f]{40}$/);
-  return 'https://raw.githubusercontent.com/xpqball/Siri-gpt/'+rev+'/dist/'+name;
+  return 'https://raw.githubusercontent.com/xpqball/siri-gpt/'+rev+'/dist/'+name;
 };
 const dist=join(root,'dist');
 mkdirSync(dist,{recursive:true});

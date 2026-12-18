@@ -10,7 +10,7 @@
 2. 打开「配置 → 模块 → ＋」，粘贴下面的地址，下载并启用 **Siri-gpt · ChatGPT 订阅**。
 
 ```text
-https://raw.githubusercontent.com/xpqball/Siri-gpt/main/dist/Siri-gpt.sgmodule
+https://raw.githubusercontent.com/xpqball/siri-gpt/main/dist/Siri-gpt.sgmodule
 ```
 
 3. 连接后用 Safari 打开 `https://siri-gpt.test/`。页面会提示「参数缺失」，并在本机生成一串 64 位配对参数。复制它。

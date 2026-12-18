@@ -15,7 +15,7 @@ export const parseRules = text => text.split('\n').filter(l=>l.includes('type=ht
 export const hooks = parseRules(moduleText);
 const paths=[...new Set(hooks.map(h=>h['script-path']))];
 assert.equal(paths.length,1);
-assert.match(paths[0],/^https:\/\/raw\.githubusercontent\.com\/xpqball\/Siri-gpt\/[0-9a-f]{40}\/dist\/Siri-gpt\.js$/);
+assert.match(paths[0],/^https:\/\/raw\.githubusercontent\.com\/xpqball\/siri-gpt\/[0-9a-f]{40}\/dist\/Siri-gpt\.js$/);
 export const code=read('dist/Siri-gpt.js');
 const js=new Script(process.env.SIRI_GPT_TEST_DEBUG?code.replace('result=CHAT.test(url)?','if(!(e instanceof Known))throw e;result=CHAT.test(url)?'):code,{filename:paths[0]});
 export const HOME='https://siri-gpt.test', AUTH='https://auth.openai.com', API='https://api.openai.com/v1';
