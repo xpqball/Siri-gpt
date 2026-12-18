@@ -107,3 +107,43 @@ async function conversation(match) {
     return reply(session,'siri-gpt · '+failure,'siri-gpt',task,true);
   }
 }
+// Shortcuts entry: a shortcut posts dictated text here and speaks the plain-text reply,
+// so the question never depends on Siri choosing the 千问 extension.
+const SHORTCUT_SIZE=4000;
+const plain=(body,status=200)=>({response:{status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body}});
+async function shortcut() {
+  // A web page must never drive this; Shortcuts sends no Origin header.
+  if(method!=='POST' || header('origin') || header('sec-fetch-site'))return plain('',405);
+  const raw=typeof req.body==='string'?req.body:'';
+  const body=/^\s*\{/.test(raw)?json(raw):/json/i.test(header('content-type'))?null:(()=>{try{return parseForm(raw);}catch{return null;}})();
+  const asked=typeof body?.q==='string'?cleanSpeech(body.q).trim():'';
+  const given=typeof body?.key==='string'?body.key.trim().toLowerCase():'';
+  let p,question='';
+  try {
+    await init();
+    if(!given || given.length!==shortcutKey.length || [...given].reduce((d,c,i)=>d|(c.charCodeAt(0)^shortcutKey.charCodeAt(i)),0))
+      return plain('siri-gpt 快捷指令密钥不对。请在 Safari 打开 siri-gpt.test，在「快捷指令」里复制新的密钥。');
+    if(!asked)return plain('没有听到问题，请再说一次。');
+    need(Array.from(asked).length<=SHORTCUT_SIZE,'问题太长，请缩短后重试。');
+    question=asked;
+    p=await locked('account',readyProfile);
+    const session={id:'shortcut'},task={mode:'chat'};
+    const prior=body.new===true||body.new==='1'?[]:followUp(await readLog(),session,task,p);
+    const r=await http(API+'/responses',{access:p.session.access,timeout:27,stream:true,json:{
+      model:p.model,store:false,stream:true,instructions:prompts.chat,
+      input:prior.concat([{role:'user',content:question}])
+    }});
+    need(r.status===200,upstreamFailure(r.status,r.value?.error?.code));
+    const {text:answer,served,counts}=sseAnswer(r.body);
+    need(answer.length<=50000,'回答太长，请换一个简短的问题。');
+    await remember({account:p.key,id:session.id,mode:task.mode,epoch:p.epoch,feature:titles.shortcut,image:false,
+      model:p.model,served,counts,q:question,a:answer});
+    return plain(answer);
+  } catch(e) {
+    const failure=reason(e);
+    if(p && question)await remember({account:p.key,id:'shortcut',mode:'chat',epoch:p.epoch,feature:titles.shortcut,image:false,
+      model:p.model,q:question,failure});
+    if(e instanceof ArgumentProblem || e instanceof Sealed)return plain('siri-gpt 设置有问题，请在 Safari 打开 siri-gpt.test 查看。');
+    return plain('siri-gpt · '+failure);
+  }
+}

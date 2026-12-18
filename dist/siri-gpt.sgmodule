@@ -1,6 +1,6 @@
 #!name=siri-gpt · ChatGPT 订阅
 #!desc=首次使用先点「编辑参数」填入配对参数，再在 Safari 打开 https://siri-gpt.test/ 。升级时更新本模块即可，参数会保留。
-#!version=0.3.0
+#!version=0.4.0
 #!category=AI
 #!arguments=配对参数:未填写
 #!arguments-desc=配对参数：64 位数字和小写字母 a～f。还没有的话，先保存，连接后在 Safari 打开 https://siri-gpt.test/ ，页面会生成一串。已经登录过的，请填原来的那串，否则需要重新登录。

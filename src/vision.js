@@ -1,6 +1,6 @@
 // Local adaptation of SiriPlan 0.2.0. Message formats follow Siri-LLM 1.7.0.
 // All features are active for authorized requests. Do not log pictures or write them to history.
-const titles = {chat:'Siri 问答',vision:'视觉智能',compose:'写作工具'};
+const titles = {chat:'Siri 问答',vision:'视觉智能',compose:'写作工具',shortcut:'快捷指令'};
 const photoNote='[原图未保留。追问仅可参考之前的文字说明。]';
 const prompts={
   chat:'你在 iPhone 的 Siri 文字问答中帮助用户。用提问的语言简明回答，适合语音朗读。需要更多上下文时请直接询问。不要声称操作了手机或打开了其他应用。',

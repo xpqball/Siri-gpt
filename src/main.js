@@ -2,6 +2,7 @@ let result;
 try {
   const match=CHAT.exec(url);
   if(match)result=await conversation(match);
+  else if(url===HOME+'/ask')result=await shortcut();
   else if(method==='POST' && url===HOME+'/reset')result=await resetVault();
   else if(url.startsWith(HOME+'/')) {
     await init();

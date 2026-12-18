@@ -63,6 +63,8 @@ function putRaw(name,v) {
 }
 const erase = name => putRaw(name,'');
 let vault;
+// The shortcut key is derived from the pairing argument, so it needs no storage and changes with it.
+let shortcutKey='';
 // Three different failures, three different fixes. Never echo the argument itself:
 // the diagnostics below report only its type, length and character classes.
 class ArgumentProblem extends Known {
@@ -126,6 +128,7 @@ async function init() {
   if(!salt) { salt=tok(); putRaw('salt',salt); }
   const raw=await cryptoApi.subtle.digest('SHA-256',utf(KEY+secret+'.'+salt));
   vault=await cryptoApi.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+  shortcutKey=Array.from(new Uint8Array(await cryptoApi.subtle.digest('SHA-256',utf(KEY+'shortcut.'+secret))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
   // A small marker tells a different pairing argument apart from a damaged record.
   if(getRaw('check')) {
     if(!(await opens('check')))throw new Sealed('mismatch',MISMATCH);

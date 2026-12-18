@@ -19,9 +19,9 @@ function page(inner,poll=false) {
     'button,.button{text-align:center;font-weight:620;cursor:pointer;text-decoration:none;background:#12695e;color:white;border:none}button.alt{background:#ebf4f3;color:#15554f}button.login{background:#161819;border-radius:32px;color:#fff}'+
     'a{color:#07695e}b{color:#16594f}form{margin:0}summary{font-weight:600;cursor:pointer}details{margin:14px 0}aside{border-radius:16px;background:#d5eee6;padding:14px;margin-top:16px;overflow-wrap:anywhere}'+
     'nav{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-top:15px;flex-wrap:wrap}.settings{padding:6px 19px}.models>summary{color:#09695e}.models button.choice{background:transparent;border-color:#92bbb5;color:#15554f;text-align:left}button.danger{color:#a42a28;background:#ffefed}.warning{background:#fff2d3}.warning b{color:#874500}aside p{margin:4px 0}aside small{font-size:13px}article h1{font-size:25px}summary{line-height:2.2}'+
-    '.log section{border-top:1px solid #dfe9e9;padding:10px 0}.log section p{white-space:pre-wrap;margin:4px 0}.log .fail{color:#a42a28}'+
+    '.shortcut input{font:14px ui-monospace,Menlo,monospace}.shortcut ol{padding-left:20px;margin:8px 0;color:#405765}.shortcut li{margin:4px 0}.log section{border-top:1px solid #dfe9e9;padding:10px 0}.log section p{white-space:pre-wrap;margin:4px 0}.log .fail{color:#a42a28}'+
     'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}'+
-    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}.log section{border-color:#334443}.log .fail{color:#ffb4ab}}'+
+    '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}.log section{border-color:#334443}.log .fail{color:#ffb4ab}.shortcut ol{color:#b9cbce}}'+
     '</style></head>'+
     '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>siri-gpt<small>本机设置</small></header>'+inner+
     '<footer>siri-gpt __VERSION__<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
@@ -89,13 +89,27 @@ function logMeta(r){
   return esc(bits.join(' · '));
 }
 function logCard(rows,p){
-  if(!rows.length)return '<aside><b>等待首次调用</b><p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」</p><small>系统仍显示「问千问」。收到回复后刷新这里，就能看到问题和回答。</small></aside>';
+  if(!rows.length)return '<aside><b>等待首次调用</b><p>试着说「嘿 Siri，问千问，为什么天空是蓝色的？」，或者用下方「快捷指令」里设好的「问GPT」。</p><small>Siri 里系统仍显示「问千问」。收到回复后刷新这里，就能看到问题和回答。</small></aside>';
   let html='<details class="log" open><summary>最近问答（'+rows.length+'）</summary>';
   for(const r of rows.slice().reverse()){
     html+='<section><small>'+logMeta(r)+'</small><p><b>问</b> '+esc(r.q)+'</p>'+
       (r.failure?'<p class="fail"><b>未完成</b> '+esc(r.failure)+'</p>':'<p><b>答</b> '+esc(r.a||'')+'</p>')+'</section>';
   }
   return html+action('clear','清除问答记录',hidden(p.key))+'</details>';
+}
+// Steps for a shortcut that posts dictated text to /ask and speaks the reply.
+function shortcutGuide(){
+  const field='spellcheck="false" autocorrect="off" autocapitalize="off"';
+  return '<details class="shortcut"><summary>快捷指令（不用说「问千问」）</summary>'+
+    '<p>用快捷指令直接问 GPT，不经过 Siri 转交千问。可以绑到「轻点背面」或操作按钮上，也可以说「嘿 Siri，问GPT」。用的是这里登录的 ChatGPT 套餐，不需要 API Key。</p>'+
+    '<ol><li>打开「快捷指令」App，点右上角 +，名称填「问GPT」。</li>'+
+    '<li>添加操作「听写文本」，语言选中文（中国大陆）。</li>'+
+    '<li>添加操作「获取 URL 内容」，网址填下面的地址；展开后方法选 POST，请求体选 JSON，添加两个文本字段：<code>q</code> 的值选变量「听写文本」，<code>key</code> 的值粘贴下面的密钥。</li>'+
+    '<li>添加操作「朗读文本」，内容选「URL 的内容」。想同时看文字，再加一个「显示结果」。</li>'+
+    '<li>设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下，选「问GPT」。有操作按钮的机型也可以在设置 → 操作按钮里选快捷指令。</li></ol>'+
+    '<input readonly aria-label="快捷指令网址" value="'+HOME+'/ask" '+field+'>'+
+    '<input readonly aria-label="快捷指令密钥" value="'+shortcutKey+'" '+field+'>'+
+    '<small>密钥由配对参数算出，换配对参数后要更新快捷指令里的密钥。10 分钟内连续用快捷指令提问，会接着上一轮对话回答。</small></details>';
 }
 async function workspace(p){
   const model=p.models.find(m=>m.slug===p.model),profile=hidden(p.key);
@@ -153,6 +167,7 @@ async function dashboard() {
     out+='<article class="settings"><details><summary>账号与授权</summary><p>'+esc(p.label)+'</p>'+
       action('login','重新授权',hidden(p.key),'alt','target="_blank" rel="noopener"')+
       action('logout','撤销并退出',hidden(p.key),'danger')+'</details>'+
+      shortcutGuide()+
       '<details><summary>数据与隐私</summary><small>匹配的问答、图片和撰写内容会发给 OpenAI。模块不保存原图。最近 20 条问答文字加密保存在这台手机上，只在本页显示；10 分钟内的同一段对话会用它来接着回答。退出时自动清除。停用模块前请先撤销授权。</small>'+
       action('clear','清除问答记录',hidden(p.key))+'</details></article>';
   }
