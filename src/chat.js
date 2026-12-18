@@ -103,7 +103,7 @@ async function conversation(match) {
     if(p && question)await remember({account:p.key,id:session.id,mode:task.mode,epoch:p.epoch,feature:titles[task.mode],image:photo,
       model:p.model,q:question,failure});
     // Siri reads this aloud: setup problems get one short line, details stay in the panel.
-    if(e instanceof ArgumentProblem || e instanceof Sealed)return reply(session,'Siri-gpt 设置有问题，请在 Safari 打开 siri-gpt.test 查看。','Siri-gpt',task,true);
-    return reply(session,'Siri-gpt · '+failure,'Siri-gpt',task,true);
+    if(e instanceof ArgumentProblem || e instanceof Sealed)return reply(session,'siri-gpt 设置有问题，请在 Safari 打开 siri-gpt.test 查看。','siri-gpt',task,true);
+    return reply(session,'siri-gpt · '+failure,'siri-gpt',task,true);
   }
 }

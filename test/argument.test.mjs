@@ -67,7 +67,7 @@ test('a different valid argument says the old authorization cannot be decrypted,
   p.argument=randomBytes(32).toString('hex');
   const sealed=await p.home();
   assert.match(sealed.body,/<h2>旧授权无法解密<\/h2>/);
-  assert.match(answer(await p.chat()).text,/^Siri-gpt 设置有问题，请在 Safari 打开 siri-gpt\.test 查看。$/);
+  assert.match(answer(await p.chat()).text,/^siri-gpt 设置有问题，请在 Safari 打开 siri-gpt\.test 查看。$/);
   assert.equal(p.calls.length,before);
   // The original module still works; nothing was overwritten.
   const original=p.argument;delete p.argument;
@@ -111,7 +111,7 @@ test('Siri explains a broken argument locally without calling OpenAI',async()=>{
   assert.equal(p.calls.length,0);
 });
 test('the public module asks Shadowrocket for the pairing argument and holds no secret',()=>{
-  const text=readFileSync(new URL('../dist/Siri-gpt.sgmodule',import.meta.url),'utf8');
+  const text=readFileSync(new URL('../dist/siri-gpt.sgmodule',import.meta.url),'utf8');
   assert.match(text,/^#!arguments=配对参数:未填写$/m);
   assert.match(text,/^#!arguments-desc=/m);
   assert.equal(text.split('argument={{{配对参数}}}').length-1,3);

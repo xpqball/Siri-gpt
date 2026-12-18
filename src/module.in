@@ -1,4 +1,4 @@
-#!name=Siri-gpt · ChatGPT 订阅
+#!name=siri-gpt · ChatGPT 订阅
 #!desc=首次使用先点「编辑参数」填入配对参数，再在 Safari 打开 https://siri-gpt.test/ 。升级时更新本模块即可，参数会保留。
 #!version=__VERSION__
 #!category=AI

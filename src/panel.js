@@ -10,7 +10,7 @@ const redirect = where => local('',303,{Location:where});
 function page(inner,poll=false) {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'+
     (poll?'<meta http-equiv="refresh" content="3;url='+HOME+'/">':'')+
-    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Siri-gpt · 本机设置</title>'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>siri-gpt · 本机设置</title>'+
     '<style>*{box-sizing:border-box}html{font:16px/1.6 -apple-system,system-ui,sans-serif;color:#173345;background:#f1f6f6}'+
     'body{width:min(92%,510px);margin:24px auto}header{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650;letter-spacing:-.4px}header small{margin-left:auto;font-weight:400;letter-spacing:0;font-size:13px;white-space:nowrap}header svg{flex-shrink:0}@media(max-width:365px){header small{display:none}header{font-size:19px}}article form+small{margin-top:8px}header svg{background:#006859;color:#99f7ce;border-radius:13px;width:40px;height:40px}'+
     'h1{font-size:28px;line-height:1.25;letter-spacing:-.04em;margin:10px 0}h2{font-size:19px;margin:0 0 8px}p{margin:7px 0;color:#405765}'+
@@ -23,8 +23,8 @@ function page(inner,poll=false) {
     'code{font-size:14px;overflow-wrap:anywhere}footer{font-size:13px;color:#435769;text-align:center;margin:22px 0}'+
     '@media(prefers-color-scheme:dark){html{color-scheme:dark;background:#111919;color:#edf7f6}article{background:#1b2627;border-color:#334443}small,p,footer{color:#b9cbce}a,b,.models>summary{color:#86e4d0}aside{background:#203e39}button,.button{color:#102520;background:#93e6d6}.models button.choice,button.alt{color:#bdede3;background:#283a39;border-color:#44635c}input{background:#101a1a;color:white}.warning{background:#503a24}.warning b{color:#ffe3b5}button.login{color:#141c1c;background:#fff}.log section{border-color:#334443}.log .fail{color:#ffb4ab}}'+
     '</style></head>'+
-    '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Siri-gpt<small>本机设置</small></header>'+inner+
-    '<footer>Siri-gpt __VERSION__<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
+    '<body><header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 20h3l3-7 4 15 5-20 4 17 3-8 3 3h3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>siri-gpt<small>本机设置</small></header>'+inner+
+    '<footer>siri-gpt __VERSION__<br>独立项目，非 Apple 或 OpenAI 官方应用</footer></body></html>';
 }
 function busyPage(seconds) {
   return local(page('<article role="status"><h1>正在处理账号请求</h1>'+
@@ -40,7 +40,7 @@ function argumentPage(e) {
   if(e.kind==='missing') {
     // Generated on this phone for this page only; nothing is stored until the user saves it in Shadowrocket.
     const fresh=Array.from(rng(32),b=>b.toString(16).padStart(2,'0')).join('');
-    html+='<article><h2>还没有配对参数</h2><p>下面是刚在这台手机上生成的一串。点一下输入框，全选并复制，然后回到小火箭：「配置 → 模块」点 Siri-gpt 模块 →「编辑参数」→ 粘贴到「配对参数」，保存并重新连接。</p>'+
+    html+='<article><h2>还没有配对参数</h2><p>下面是刚在这台手机上生成的一串。点一下输入框，全选并复制，然后回到小火箭：「配置 → 模块」点 siri-gpt 模块 →「编辑参数」→ 粘贴到「配对参数」，保存并重新连接。</p>'+
       '<input readonly aria-label="新生成的配对参数" value="'+fresh+'" spellcheck="false" autocorrect="off" autocapitalize="off">'+
       '<small>'+(RECORDS.some(getRaw)?'这台手机登录过。填原来的参数可以保留登录，用新参数需要重新登录。':'只保存在你的小火箭里，不要发给别人。刷新本页会生成另一串，用哪一串都可以。')+'</small></article>';
   }
@@ -49,7 +49,7 @@ function argumentPage(e) {
 function sealedPage(e) {
   return local(page('<article><h2>'+(e.kind==='mismatch'?'旧授权无法解密':'本机记录无法读取')+'</h2><p>'+esc(e.message)+'</p>'+
     '<a class="button" href="'+HOME+'/">填回原参数后重新检查</a>'+
-    '<details><summary>清除旧授权，重新登录</summary><small>只清除本机保存的账号、授权和追问记录，不影响证书和模块。旧授权无法从这里远程撤销，请到 ChatGPT 设置的已连接应用中断开旧的 Siri-gpt。</small>'+
+    '<details><summary>清除旧授权，重新登录</summary><small>只清除本机保存的账号、授权和追问记录，不影响证书和模块。旧授权无法从这里远程撤销，请到 ChatGPT 设置的已连接应用中断开旧的 siri-gpt。</small>'+
     action('reset','清除旧授权并重新登录','','danger')+'</details></article>'));
 }
 // Works without the vault key, but only clears records that the current argument cannot open.

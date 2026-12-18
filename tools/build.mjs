@@ -21,16 +21,16 @@ const publish=(name,data)=>{
   if(name.endsWith('.js'))new Script(data);
   writeFileSync(join(dist,name),data);
 };
-const copyright='/* Siri-gpt '+version+'\nDerived from SiriPlan 0.2.0 and siri-llm 1.7.0.\n'+read('LICENSE')+'\n'+read('licenses/siri-llm-MIT.txt')+'\n*/\n';
+const copyright='/* siri-gpt '+version+'\nDerived from SiriPlan 0.2.0 and siri-llm 1.7.0.\n'+read('LICENSE')+'\n'+read('licenses/siri-llm-MIT.txt')+'\n*/\n';
 const payload=['runtime','wire','login','panel','vision','chat','compat','forge','main'].map(n=>src(n+'.js')).join('\n');
-publish('Siri-gpt.js',copyright+'(async function runSiriGPT(){\n"use strict";\n'+payload+'\n})();\n');
+publish('siri-gpt.js',copyright+'(async function runSiriGPT(){\n"use strict";\n'+payload+'\n})();\n');
 
 // The runtime is committed first; the public module then pins that commit.
 // The pairing argument lives in Shadowrocket's module parameters, never in this file.
 if(pins.runtime){
-  const endpoint=url(pins.runtime,'Siri-gpt.js');
+  const endpoint=url(pins.runtime,'siri-gpt.js');
   const module=src('module.in').replaceAll('__RUNTIME_URL__',endpoint);
   assert.equal(module.split('script-path='+endpoint+',argument={{{配对参数}}}').length-1,3);
-  publish('Siri-gpt.sgmodule',module);
+  publish('siri-gpt.sgmodule',module);
 }
-console.log('Built Siri-gpt '+version);
+console.log('Built siri-gpt '+version);

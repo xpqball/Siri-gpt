@@ -10,6 +10,7 @@ const JWKS = ISSUER + '/.well-known/jwks.json';
 const USAGE = 'https://chatgpt.com/settings/usage';
 const CHAT = /^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:([\w-]+)\/)?responses(?:\?.*)?$/;
 const SCOPE = 'chatgpt.tokens.use.direct';
+// Storage prefix from earlier versions; keep it so existing logins still open.
 const KEY = 'Siri-gpt.v1.';
 const req = $request;
 const url = String(req.url || '');
@@ -70,7 +71,7 @@ class ArgumentProblem extends Known {
 class Sealed extends Known {
   constructor(kind,message) { super(message); this.kind=kind; }
 }
-const PAIRING_HELP='配对参数是 64 位数字和小写字母 a～f，不加引号、空格或其他文字。在小火箭「配置 → 模块」点 Siri-gpt 模块，选「编辑参数」，填在「配对参数」里。';
+const PAIRING_HELP='配对参数是 64 位数字和小写字母 a～f，不加引号、空格或其他文字。在小火箭「配置 → 模块」点 siri-gpt 模块，选「编辑参数」，填在「配对参数」里。';
 function argumentFacts(text) {
   const facts=['共 '+text.length+' 个字符'];
   if(text!==text.trim())facts.push('首尾有空格或换行');

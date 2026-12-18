@@ -9,7 +9,7 @@ const sends = p=>p.calls.filter(r=>r.url===API+'/responses');
 test('only pinned GitHub scripts and the expected hooks, never decrypt OpenAI',()=>{
   assert.equal(hooks.length,3);
   assert.equal(new Set(hooks.map(h=>h.argument)).size,1);
-  assert(hooks.every(h=>h.engine==='webview'&&/^https:\/\/raw\.githubusercontent\.com\/xpqball\/siri-gpt\/[a-f0-9]{40}\/dist\/Siri-gpt\.js$/.test(h['script-path'])&&h.type==='http-request'));
+  assert(hooks.every(h=>h.engine==='webview'&&/^https:\/\/raw\.githubusercontent\.com\/xpqball\/siri-gpt\/[a-f0-9]{40}\/dist\/siri-gpt\.js$/.test(h['script-path'])&&h.type==='http-request'));
   assert.deepEqual(moduleText.match(/^hostname.*$/gm),['hostname = %APPEND% prod-yabuli.qianwen.com, siri-gpt.test']);
   assert.doesNotMatch(moduleText,/openai\.com|chatgpt\.com|sk-|api[_-]?key|oauth2-open/i);
   assert.doesNotMatch(code,/backend-api|chat\/completions|OpenAIKey|RelayKey|SiriLLMSettings/);
@@ -19,8 +19,8 @@ test('only pinned GitHub scripts and the expected hooks, never decrypt OpenAI',(
 test('all private hooks use one pinned script matching the installation manifest',()=>{
   const text=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
   const rev=JSON.parse(text('pins.json')).runtime;
-  for(const h of hooks)assert.equal(h['script-path'],'https://raw.githubusercontent.com/xpqball/siri-gpt/'+rev+'/dist/Siri-gpt.js');
-  assert.equal(text('dist/Siri-gpt.js'),code);
+  for(const h of hooks)assert.equal(h['script-path'],'https://raw.githubusercontent.com/xpqball/siri-gpt/'+rev+'/dist/siri-gpt.js');
+  assert.equal(text('dist/siri-gpt.js'),code);
 });
 test('unconfigured Siri replies locally; initial GET makes no external calls',async()=>{
   const p=new Phone();
@@ -340,7 +340,7 @@ test('HTTP errors, redirects, and timeout never resend to other destinations',as
     p.httpStatus=s;p.output='sensitive-upstream-message';
     const before=p.calls.length;
     const response=answer(await p.chat());
-    assert.match(response.text,/Siri-gpt/);
+    assert.match(response.text,/siri-gpt/);
     assert.doesNotMatch(response.text,/sensitive-upstream-message/);
     assert.equal(p.calls.length,before+1);
     assert.equal(p.calls.at(-1).url,API+'/responses');

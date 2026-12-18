@@ -7,4 +7,4 @@ node_modules/
 *.mobileconfig
 *.conf
 *.sgmodule
-!dist/Siri-gpt.sgmodule
+!dist/siri-gpt.sgmodule

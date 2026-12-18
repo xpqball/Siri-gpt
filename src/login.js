@@ -44,7 +44,7 @@ async function startLogin(prior,resume=false) {
     scope:'openid profile email offline_access resource.invoke '+SCOPE,
     code_challenge:codeChallenge,code_challenge_method:'S256'
   };
-  if(!client)fields.agent_name_hint='Siri-gpt';
+  if(!client)fields.agent_name_hint='siri-gpt';
   await save('pending',{state,ver,nonce,until:now()+600,client,prior:prior?.key||'',uri:CALLBACK});
   return LOGIN+'?'+form(fields);
 }
