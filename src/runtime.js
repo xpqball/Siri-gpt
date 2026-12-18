@@ -94,7 +94,10 @@ function pairingSecret(raw) {
   else if(typeof raw==='object')texts=Object.values(raw).filter(v=>typeof v==='string'||typeof v==='number').map(String);
   else throw new ArgumentProblem('format','参数格式异常：脚本收到的参数类型是 '+typeof raw+'，不是文字。'+PAIRING_HELP);
   if(!texts.some(t=>t.trim()))throw missing('小火箭传来的配对参数是空的。');
-  if(texts.every(t=>/^\s*(?:\{\{\{[^}]*\}\}\}|未填写)\s*$/.test(t)))throw missing('还没有填写配对参数。');
+  // Tell the two unfilled shapes apart: the default means Shadowrocket substituted the
+  // module parameter; a literal placeholder means it did not substitute at all.
+  if(texts.every(t=>/^\s*未填写\s*$/.test(t)))throw missing('「编辑参数」里的配对参数还是默认的「未填写」，或者改完后还没有重新连接。');
+  if(texts.every(t=>/^\s*\{\{\{[^}]*\}\}\}\s*$/.test(t)))throw missing('小火箭没有把「编辑参数」里的值填进脚本，脚本收到的是原样的占位符。');
   const found=new Set();
   for(let t of texts) {
     t=t.replace(/[\u200b-\u200d\u2060\ufeff]/g,'');

@@ -150,3 +150,9 @@ test('the log stays small even with long answers, and short follow-ups still wor
   assert.equal(sent.length,3);
   assert.match(sent[0].content,/记住数字七/);
 });
+test('the two unfilled shapes give different explanations',async()=>{
+  const a=new Phone();a.argument='未填写';
+  assert.match((await a.home()).body,/还是默认的「未填写」/);
+  const b=new Phone();b.argument='{{{配对参数}}}';
+  assert.match((await b.home()).body,/收到的是原样的占位符/);
+});
